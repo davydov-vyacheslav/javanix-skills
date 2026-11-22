@@ -1,0 +1,231 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
+import App from './App'
+import { ADA, mockApi, setDevice, type MockOptions } from './test/mockApi'
+
+function renderApp() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } })
+  return render(
+    <QueryClientProvider client={client}>
+      <App />
+    </QueryClientProvider>,
+  )
+}
+
+/** Opens the app signed in and waits until the settings sections are on screen. */
+async function openSettings(options: MockOptions = {}, device: [string[], string] = [['en-US'], 'UTC']) {
+  setDevice(...device)
+  const api = mockApi(options)
+  const view = renderApp()
+  await screen.findByLabelText(/^(Language|Мова|Язык)$/)
+  return { api, view }
+}
+
+const wait = () => new Promise((resolve) => setTimeout(resolve, 30))
+
+describe('login page', () => {
+  it('shows only the login page to a signed-out visitor', async () => {
+    mockApi({ me: null })
+    renderApp()
+    const button = await screen.findByRole('link', { name: 'Sign in with GitHub' })
+    expect(button.getAttribute('href')).toBe('/oauth2/authorization/github')
+    expect(screen.queryByText('Settings')).toBeNull()
+    expect(screen.queryByRole('navigation')).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('shows one generic message after a failed login', async () => {
+    mockApi({ me: null })
+    window.history.replaceState(null, '', '/login?error')
+    renderApp()
+    expect((await screen.findByRole('alert')).textContent).toBe('Sign-in did not work. Please try again.')
+    expect(screen.getByRole('link', { name: 'Sign in with GitHub' })).toBeTruthy()
+  })
+
+  it('is in Russian on a Russian device when nobody is signed in', async () => {
+    setDevice(['ru-RU', 'en'], 'UTC')
+    mockApi({ me: null })
+    renderApp()
+    expect(await screen.findByRole('link', { name: 'Войти через GitHub' })).toBeTruthy()
+  })
+
+  it('sends a signed-in visitor on /login to settings', async () => {
+    mockApi()
+    window.history.replaceState(null, '', '/login')
+    renderApp()
+    await screen.findByRole('heading', { name: 'Settings' })
+    await waitFor(() => expect(window.location.pathname).toBe('/settings'))
+  })
+})
+
+describe('language of system text', () => {
+  it('switches to Ukrainian at once and stores it', async () => {
+    const { api } = await openSettings()
+    fireEvent.change(screen.getByLabelText('Language'), { target: { value: 'uk' } })
+    expect(await screen.findByRole('heading', { name: 'Налаштування' })).toBeTruthy()
+    await waitFor(() => expect(api.patches()).toContainEqual({ locale: 'uk' }))
+    expect(api.count('GET', '/api/v1/me')).toBe(1)
+  })
+
+  it('leaves user-entered data as typed', async () => {
+    await openSettings()
+    fireEvent.change(screen.getByLabelText('Language'), { target: { value: 'ru' } })
+    await screen.findByRole('heading', { name: 'Настройки' })
+    expect(screen.getByText(ADA.displayName)).toBeTruthy()
+  })
+
+  it('uses the stored locale over the device locale once settings are loaded', async () => {
+    await openSettings({ settings: { locale: 'uk' } }, [['ru-RU'], 'UTC'])
+    expect(screen.getByRole('heading', { name: 'Налаштування' })).toBeTruthy()
+  })
+
+  it('keeps the device locale and shows an error when settings fail to load', async () => {
+    setDevice(['ru-RU'], 'UTC')
+    mockApi({ settingsStatus: 500 })
+    renderApp()
+    expect((await screen.findByRole('alert')).textContent).toBe('Что-то пошло не так. Попробуйте ещё раз.')
+    expect(screen.getByRole('heading', { name: 'Настройки' })).toBeTruthy()
+  })
+
+  it('names each language in its own language', async () => {
+    await openSettings()
+    const names = Array.from((screen.getByLabelText('Language') as HTMLSelectElement).options).map((o) => o.textContent)
+    expect(names).toEqual(['English', 'Русский', 'Українська'])
+  })
+})
+
+describe('settings screen', () => {
+  it('shows the sections in order', async () => {
+    await openSettings()
+    const titles = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
+    expect(titles).toEqual(['Account', 'Language and timezone', 'About', 'Account data'])
+  })
+
+  it('shows initials when there is no avatar', async () => {
+    await openSettings()
+    expect(screen.getByTestId('avatar-initials').textContent).toBe('AL')
+  })
+
+  it('signs out, sending the CSRF token on the POST only', async () => {
+    document.cookie = 'XSRF-TOKEN=tok123'
+    const { api } = await openSettings()
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
+    expect(await screen.findByRole('link', { name: 'Sign in with GitHub' })).toBeTruthy()
+    const post = api.calls.find((c) => c.method === 'POST')!
+    expect(post.path).toBe('/api/v1/auth/logout')
+    expect(post.headers.get('X-XSRF-TOKEN')).toBe('tok123')
+    expect(api.calls.find((c) => c.method === 'GET')!.headers.get('X-XSRF-TOKEN')).toBeNull()
+  })
+})
+
+describe('timezone detection', () => {
+  it('stores the device zone for a new user', async () => {
+    const { api } = await openSettings({}, [['en-US'], 'Europe/Kyiv'])
+    await waitFor(() => expect(api.patches()).toContainEqual({ timezone: 'Europe/Kyiv' }))
+    await waitFor(() => expect((screen.getByLabelText('Timezone') as HTMLSelectElement).value).toBe('Europe/Kyiv'))
+  })
+
+  it('keeps another stored zone and sends nothing', async () => {
+    const { api } = await openSettings({ settings: { timezone: 'Europe/London' } }, [['en-US'], 'Asia/Tokyo'])
+    await wait()
+    expect(api.patches()).toEqual([])
+    expect((screen.getByLabelText('Timezone') as HTMLSelectElement).value).toBe('Europe/London')
+  })
+
+  it("uses the device's timezone on request", async () => {
+    const { api } = await openSettings({ settings: { timezone: 'Europe/London' } }, [['en-US'], 'Asia/Tokyo'])
+    fireEvent.click(screen.getByRole('button', { name: "Use this device's timezone (Asia/Tokyo)" }))
+    await waitFor(() => expect(api.patches()).toContainEqual({ timezone: 'Asia/Tokyo' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Use this device/ })).toBeNull())
+  })
+
+  it('does not undo an explicit UTC choice on the same device', async () => {
+    const device: [string[], string] = [['en-US'], 'Europe/Kyiv']
+    const { api, view } = await openSettings({ settings: { timezone: 'Europe/Kyiv' } }, device)
+    fireEvent.change(screen.getByLabelText('Timezone'), { target: { value: 'UTC' } })
+    await waitFor(() => expect(api.settings.timezone).toBe('UTC'))
+    view.unmount()
+    const before = api.patches().length
+    renderApp()
+    await screen.findByLabelText('Language')
+    await wait()
+    expect(api.patches().length).toBe(before)
+    expect(api.settings.timezone).toBe('UTC')
+  })
+
+  it('rolls back and explains when the zone is rejected', async () => {
+    const { api } = await openSettings({ settings: { timezone: 'Europe/London' } }, [['en-US'], 'Europe/London'])
+    const original = globalThis.fetch
+    vi.stubGlobal('fetch', async (request: Request) =>
+      request.method === 'PATCH'
+        ? new Response(JSON.stringify({ title: 'v', status: 400, code: 'validation' }), {
+            status: 400,
+            headers: { 'Content-Type': 'application/problem+json' },
+          })
+        : original(request),
+    )
+    fireEvent.change(screen.getByLabelText('Timezone'), { target: { value: 'Asia/Tokyo' } })
+    expect((await screen.findByRole('alert')).textContent).toBe('The value is not valid.')
+    expect((screen.getByLabelText('Timezone') as HTMLSelectElement).value).toBe('Europe/London')
+    expect(api.settings.timezone).toBe('Europe/London')
+  })
+})
+
+describe('about and versions', () => {
+  it('shows the frontend and the server version with commit', async () => {
+    await openSettings({ info: { version: '1.2.3', commit: 'abc1234' } })
+    expect(screen.getByTestId('app-version').textContent).toBe('dev')
+    await waitFor(() => expect(screen.getByTestId('server-version').textContent).toBe('1.2.3 (abc1234)'))
+  })
+})
+
+describe('account data', () => {
+  it('deletes the account after confirmation', async () => {
+    const { api } = await openSettings()
+    fireEvent.click(screen.getByRole('button', { name: 'Delete account' }))
+    const dialog = screen.getByRole('dialog')
+    expect(dialog.textContent).toContain('permanently')
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(await screen.findByRole('link', { name: 'Sign in with GitHub' })).toBeTruthy()
+    expect(api.count('DELETE', '/api/v1/me')).toBe(1)
+  })
+
+  it('deletes nothing when cancelled', async () => {
+    const { api } = await openSettings()
+    fireEvent.click(screen.getByRole('button', { name: 'Delete account' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(api.count('DELETE', '/api/v1/me')).toBe(0)
+  })
+
+  it('keeps the dialog open with an error when the delete fails', async () => {
+    const { api } = await openSettings({ deleteStatus: 500 })
+    fireEvent.click(screen.getByRole('button', { name: 'Delete account' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    expect((await screen.findByRole('alert')).textContent).toBe('Something went wrong. Please try again.')
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    expect(api.me).not.toBeNull()
+  })
+
+  it('downloads the export under the server file name', async () => {
+    const create = vi.fn(() => 'blob:test')
+    const revoke = vi.fn()
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: create, revokeObjectURL: revoke }))
+    const clicked: string[] = []
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      clicked.push(this.download)
+    })
+    await openSettings()
+    fireEvent.click(screen.getByRole('button', { name: 'Export my data' }))
+    await waitFor(() => expect(clicked).toEqual(['export-2026-11-22.json']))
+    expect(create).toHaveBeenCalledOnce()
+    expect(revoke).toHaveBeenCalledWith('blob:test')
+  })
+
+  it('shows an inline error when the export fails', async () => {
+    await openSettings({ exportStatus: 500 })
+    fireEvent.click(screen.getByRole('button', { name: 'Export my data' }))
+    expect((await screen.findByRole('alert')).textContent).toBe('Something went wrong. Please try again.')
+  })
+})

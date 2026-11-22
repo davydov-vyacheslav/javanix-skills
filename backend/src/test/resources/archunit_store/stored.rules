@@ -1,0 +1,4 @@
+#
+#Sun Nov 22 17:10:52 EET 2026
+classes\ that\ are\ interfaces\ and\ are\ not\ annotations\ and\ reside\ outside\ of\ package\ 'com.javanix.skill.api..'\ and\ are\ not\ assignable\ to\ org.springframework.data.repository.Repository\ and\ are\ not\ annotated\ with\ @Mapper\ should\ not\ have\ exactly\ one\ implementation=9d62641d-1c3c-4bae-be97-0ff5da2e8bb9
+classes\ that\ reside\ in\ any\ package\ ['com.javanix.skill.identity',\ 'com.javanix.skill.settings',\ 'com.javanix.skill.tree']\ and\ are\ top\ level\ classes\ and\ have\ simple\ name\ not\ ending\ with\ 'package-info'\ should\ be\ used\ outside\ its\ module=aa047030-2985-4e88-8968-f979839a03ad

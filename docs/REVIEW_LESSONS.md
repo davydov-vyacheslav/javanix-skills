@@ -1,0 +1,5 @@
+# Review lessons
+
+The owner's review remarks as rules; read before writing code. Every remark becomes a rule here or an ArchUnit rule in `backend/src/test/java/com/javanix/skill/ArchitectureTests.java`. A rule that needs an exception is discussed, not worked around (frozen baselines in `archunit_store` only shrink).
+
+Machine-checked in `ArchitectureTests`: no native queries or hand-written JDBC, no interface with a single implementation, module root classes must be used by another module, `common` does not depend on feature modules, time comes from a `Clock`, constructor injection only, no standard streams.

@@ -1,0 +1,330 @@
+openapi: 3.0.3
+info:
+  title: Skill Tree API
+  version: 0.1.0
+  description: |
+    Single source of truth for the server interfaces and the TypeScript client.
+    Server interfaces are generated (openapi-generator); TS client types are generated (openapi-typescript).
+    OpenAPI-first: never hand-duplicate API contracts.
+
+    Authentication: GitHub OAuth only. A successful login sets the opaque session cookie `SESSION` (see the cookieAuth scheme); every endpoint except `GET /info`, the GitHub login redirects (the browser starts at Spring's `/oauth2/authorization/github`, which is not part of this contract, and returns on `/auth/github/callback`) and the actuator probes needs it, otherwise the response is 401. CSRF: every mutating request (POST, PUT, PATCH, DELETE) must carry the header `X-XSRF-TOKEN` with the value of the readable `XSRF-TOKEN` cookie (double-submit); a missing or wrong token is 403 with code `csrf` and nothing changes. GET requests need no token. The API is same-origin, so there is no CORS.
+
+servers:
+  - url: /
+    description: Same origin (the Spring jar serves the SPA and the API)
+
+security:
+  - cookieAuth: []
+
+tags:
+  - name: auth
+    description: Authentication (GitHub OAuth)
+  - name: me
+    description: Current user
+  - name: settings
+    description: Per-user language and timezone
+  - name: platform
+    description: Public information about the running server
+
+paths:
+  /api/v1/info:
+    get:
+      tags: [platform]
+      operationId: getInfo
+      summary: Server version
+      description: Version and commit of the running server (from the Gradle build info). No authentication, nothing else is exposed.
+      security: []
+      responses:
+        '200':
+          description: Server info
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServerInfo'
+
+  /api/v1/auth/github/callback:
+    get:
+      tags: [auth]
+      operationId: githubLoginCallback
+      summary: GitHub login callback
+      description: |
+        Registered as the OAuth App callback URL (local dev: `http://localhost:8080/api/v1/auth/github/callback`). Browser navigation (the login starts at `/oauth2/authorization/github`, served by Spring Security and outside this contract). Validates `state`, exchanges the code server-side with the client secret, finds or creates the user (open sign-up), starts the session and sets the `SESSION` cookie. The GitHub access token is discarded.
+        Success: 302 to `/`. Any failure (user cancelled, account disabled, bad or missing `state`, GitHub error) is one generic 302 to `/login?error` with no reason; no session is started.
+      security: []
+      parameters:
+        - name: code
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: state
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: error
+          in: query
+          required: false
+          description: Set by GitHub when the user denies access
+          schema:
+            type: string
+      responses:
+        '302':
+          description: Redirect to the SPA (`/` on success, `/login?error` on any failure)
+          headers:
+            Location:
+              schema:
+                type: string
+                format: uri-reference
+            Set-Cookie:
+              schema:
+                type: string
+              description: SESSION cookie on success only
+
+  /api/v1/auth/logout:
+    post:
+      tags: [auth]
+      operationId: logout
+      summary: Logout and clear session
+      description: Invalidates the session server-side, expires the `SESSION` cookie and returns 204. Idempotent, so without a valid session it also returns 204. Needs the CSRF header when a session exists.
+      responses:
+        '204':
+          description: Logged out
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/v1/me:
+    get:
+      tags: [me]
+      operationId: getMe
+      summary: Get the current user
+      responses:
+        '200':
+          description: Current user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+    delete:
+      tags: [me]
+      operationId: deleteMe
+      summary: Delete the current account
+      description: Permanently deletes the user and all of the user's data (cascade) and ends the session. Not reversible.
+      responses:
+        '204':
+          description: Account deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/me/export:
+    get:
+      tags: [me]
+      operationId: exportMe
+      summary: Export all data of the current account
+      description: Machine-readable copy of everything the user owns (profile, settings; the tree joins in its phase) as a JSON download. Never includes session data.
+      responses:
+        '200':
+          description: Account data
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+              description: attachment with a dated file name
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountExport'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/settings:
+    get:
+      tags: [settings]
+      operationId: getSettings
+      summary: Get user settings
+      responses:
+        '200':
+          description: User settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserSettings'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+    patch:
+      tags: [settings]
+      operationId: updateSettings
+      summary: Update settings (timezone, locale)
+      description: Partial update of the user's single settings record; at least one property is required. An unknown IANA zone, an invalid locale or an empty body is 400 `validation`. Nothing changes on error.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateSettingsRequest'
+      responses:
+        '200':
+          description: Settings updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserSettings'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+components:
+  schemas:
+    Problem:
+      type: object
+      description: RFC 9457 problem details
+      required: [title, status]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri-reference
+        code:
+          type: string
+          description: |
+            Stable machine-readable code; the client translates it, the server never returns localized text. Used so far:
+            validation (schema or field rule violated, incl. an empty PATCH body, an invalid locale and an unknown timezone; see errors),
+            unauthorized (401, no valid session),
+            csrf (403, missing or invalid X-XSRF-TOKEN on a mutating request),
+            not_found (404, unknown id or another user's id).
+        errors:
+          type: array
+          description: Field-level validation errors
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field:
+                type: string
+              message:
+                type: string
+
+    ServerInfo:
+      type: object
+      required: [version, commit]
+      properties:
+        version:
+          type: string
+          description: Application version (build time)
+        commit:
+          type: string
+          description: Git commit of the build, or "unknown"
+
+    UiLocale:
+      type: string
+      enum: [en, ru, uk]
+      description: Supported UI languages (system text only; user data is never translated); the one list shared by the settings record and PATCH /settings.
+
+    Me:
+      type: object
+      required: [id, displayName]
+      properties:
+        id:
+          type: string
+          format: uuid
+        displayName:
+          type: string
+          description: From the credential metadata (GitHub name, falling back to the login)
+        avatarUrl:
+          type: string
+          format: uri
+          nullable: true
+
+    UserSettings:
+      type: object
+      required: [userId, timezone, locale, createdAt, updatedAt]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        timezone:
+          type: string
+          description: IANA timezone, e.g. "Europe/London". Starts as "UTC".
+        locale:
+          allOf:
+            - $ref: '#/components/schemas/UiLocale'
+          description: UI language. Fixed at sign-up from the browser's Accept-Language (first of en, ru, uk by quality, else en); changed only by PATCH. Never null.
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    UpdateSettingsRequest:
+      type: object
+      minProperties: 1
+      properties:
+        timezone:
+          type: string
+          description: IANA timezone, e.g. "Europe/London"
+        locale:
+          $ref: '#/components/schemas/UiLocale'
+
+    AccountExport:
+      type: object
+      required: [exportedAt, user, settings]
+      properties:
+        exportedAt:
+          type: string
+          format: date-time
+        user:
+          $ref: '#/components/schemas/Me'
+        settings:
+          $ref: '#/components/schemas/UserSettings'
+
+  responses:
+    BadRequest:
+      description: Bad request (code validation, with errors[])
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+
+    Unauthorized:
+      description: Unauthorized (code unauthorized)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+
+    Forbidden:
+      description: Forbidden (code csrf - missing or invalid X-XSRF-TOKEN; nothing changed)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+
+    NotFound:
+      description: Not found
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: SESSION
+      description: |
+        Opaque server-side session id (Spring Session JDBC, HttpOnly, SameSite=Lax, Secure except on localhost), set by the GitHub login callback; 30-day rolling idle timeout.
+        Mutating requests also need the CSRF header X-XSRF-TOKEN (double-submit with the readable XSRF-TOKEN cookie); a missing or wrong token is 403 `csrf`.

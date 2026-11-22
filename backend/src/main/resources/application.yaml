@@ -1,0 +1,55 @@
+spring:
+  config:
+    # build.version for the metric tag (Gradle buildInfo); absent when run from an IDE without the build
+    import: optional:classpath:META-INF/build-info.properties
+  application:
+    name: skill
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+    baseline-on-migrate: false
+  security:
+    oauth2:
+      client:
+        registration:
+          github:
+            # an empty id or secret fails startup; GitHub's endpoints come from Spring's built-in github provider
+            client-id: ${SKILL_GITHUB_CLIENT_ID:}
+            client-secret: ${SKILL_GITHUB_CLIENT_SECRET:}
+            scope: read:user
+            redirect-uri: "{baseUrl}/api/v1/auth/github/callback"
+  session:
+    # tables come from V001
+    jdbc:
+      initialize-schema: never
+    timeout: 30d
+  web:
+    resources:
+      add-mappings: false
+  main:
+    banner-mode: off
+  mvc:
+    problemdetails:
+      enabled: true
+
+server:
+  shutdown: graceful
+  # behind a proxy: lets the session cookie get Secure from X-Forwarded-Proto, plain http on localhost
+  forward-headers-strategy: framework
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+      version: ${build.version:unknown}

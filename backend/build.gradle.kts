@@ -1,0 +1,110 @@
+plugins {
+    java
+    alias(libs.plugins.spring.boot)
+    alias(libs.plugins.openapi.generator)
+}
+
+group = "com.javanix"
+// both come from deploy/ci/version.sh in CI and the image build; .git is not in the Docker context, so the commit is never read here
+version = providers.gradleProperty("appVersion").getOrElse("0.1.0-SNAPSHOT")
+val gitSha = providers.gradleProperty("gitSha").getOrElse("unknown")
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+
+dependencies {
+    implementation(platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES))
+    implementation(platform(libs.spring.modulith.bom))
+
+    implementation("org.springframework.boot:spring-boot-starter-webmvc")
+    implementation("org.springframework.boot:spring-boot-starter-actuator")
+    runtimeOnly("io.micrometer:micrometer-registry-prometheus")
+    implementation("org.springframework.boot:spring-boot-starter-data-jpa")
+    implementation("org.springframework.boot:spring-boot-starter-flyway")
+    implementation("org.springframework.boot:spring-boot-starter-validation")
+    implementation("org.springframework.boot:spring-boot-starter-security")
+    implementation("org.springframework.boot:spring-boot-starter-security-oauth2-client")
+    implementation("org.springframework.boot:spring-boot-starter-session-jdbc")
+    implementation("org.springframework.modulith:spring-modulith-starter-core")
+
+    implementation("org.flywaydb:flyway-database-postgresql")
+    runtimeOnly("org.postgresql:postgresql")
+
+    implementation("org.mapstruct:mapstruct:1.6.3")
+    annotationProcessor("org.mapstruct:mapstruct-processor:1.6.3")
+
+    testImplementation("org.springframework.boot:spring-boot-starter-test")
+    testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
+    testImplementation("org.springframework.boot:spring-boot-testcontainers")
+    testImplementation("org.testcontainers:testcontainers")
+    testImplementation("org.testcontainers:testcontainers-postgresql")
+    testImplementation("org.testcontainers:testcontainers-junit-jupiter")
+    testImplementation("org.springframework.modulith:spring-modulith-starter-test")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
+
+springBoot {
+    buildInfo {
+        properties {
+            additional = mapOf("commit" to gitSha)
+        }
+    }
+}
+
+tasks.bootJar {
+    archiveFileName = "skill.jar"
+}
+
+tasks.processResources {
+    providers.gradleProperty("frontendDist").orNull?.let { dist ->
+        from(dist) { into("static") }
+    }
+}
+
+tasks.test {
+    useJUnitPlatform()
+    systemProperty("expected.version", version.toString())
+    systemProperty("expected.commit", gitSha)
+}
+
+val openApiOutput = layout.buildDirectory.dir("generated/openapi")
+
+openApiGenerate {
+    generatorName = "spring"
+    library = "spring-boot"
+    inputSpec = layout.projectDirectory.file("../api/openapi.yaml")
+    outputDir = openApiOutput
+    apiPackage = "com.javanix.skill.api"
+    modelPackage = "com.javanix.skill.api.model"
+    // only the api and model classes; no Application/config/pom supporting files
+    globalProperties = mapOf("apis" to "", "models" to "", "supportingFiles" to "false")
+    configOptions = mapOf(
+        "interfaceOnly" to "true",
+        "useSpringBoot3" to "true",
+        "useTags" to "true",
+        "delegatePattern" to "false",
+        "skipDefaultInterface" to "true",
+        "useBeanValidation" to "true",
+        "openApiNullable" to "false",
+        "documentationProvider" to "none",
+        "annotationLibrary" to "none",
+        "dateLibrary" to "java8",
+        "useResponseEntity" to "true",
+    )
+}
+
+sourceSets.main {
+    java.srcDir(openApiOutput.map { it.dir("src/main/java") })
+}
+
+tasks.compileJava {
+    dependsOn(tasks.openApiGenerate)
+}
