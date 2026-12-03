@@ -4,7 +4,7 @@ import com.javanix.skill.api.SettingsApi;
 import com.javanix.skill.api.model.UpdateSettingsRequest;
 import com.javanix.skill.api.model.UserSettings;
 import com.javanix.skill.identity.CurrentUserProvider;
-import com.javanix.skill.settings.SettingsService;
+import com.javanix.skill.settings.internal.UserSettingsService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -12,10 +12,10 @@ import org.springframework.web.bind.annotation.RestController;
 class SettingsController implements SettingsApi {
 
     private final CurrentUserProvider currentUser;
-    private final SettingsService settings;
+    private final UserSettingsService settings;
     private final SettingsMapper mapper;
 
-    SettingsController(CurrentUserProvider currentUser, SettingsService settings, SettingsMapper mapper) {
+    SettingsController(CurrentUserProvider currentUser, UserSettingsService settings, SettingsMapper mapper) {
         this.currentUser = currentUser;
         this.settings = settings;
         this.mapper = mapper;

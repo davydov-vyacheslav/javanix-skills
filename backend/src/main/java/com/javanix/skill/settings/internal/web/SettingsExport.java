@@ -2,7 +2,7 @@ package com.javanix.skill.settings.internal.web;
 
 import com.javanix.skill.api.model.UserSettings;
 import com.javanix.skill.identity.AccountExportContributor;
-import com.javanix.skill.settings.SettingsService;
+import com.javanix.skill.settings.internal.UserSettingsService;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
@@ -11,10 +11,10 @@ import org.springframework.stereotype.Component;
 @Component
 class SettingsExport implements AccountExportContributor {
 
-    private final SettingsService settings;
+    private final UserSettingsService settings;
     private final SettingsMapper mapper;
 
-    SettingsExport(SettingsService settings, SettingsMapper mapper) {
+    SettingsExport(UserSettingsService settings, SettingsMapper mapper) {
         this.settings = settings;
         this.mapper = mapper;
     }
