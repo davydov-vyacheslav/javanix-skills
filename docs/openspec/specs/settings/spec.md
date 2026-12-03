@@ -1,14 +1,14 @@
 # settings specification
 
-Delivered by change `settings-module` (archived, phase 1).
+Delivered by change `settings-module` (archived, phase 1); the sign-up locale source and the shell locale requirement come from change `portal-integration` (NOT archived, see its `status.md`). Language and timezone stay the application's own settings; the language selector and settings panel of the widgets are not adopted.
 
 ## Requirements
 
 ### Requirement: Settings record
-Every user SHALL have exactly one settings record, created together with the user: locale from the sign-up `Accept-Language` (the first of `en`, `ru`, `uk`; `en` if none matches) and timezone `UTC`. The locale is never null.
+Every user SHALL have exactly one settings record, created together with the user: locale from the `Accept-Language` of the OIDC callback navigation (the first of `en`, `ru`, `uk`; `en` if none matches) and timezone `UTC`. The locale is never null.
 
 #### Scenario: Sign-up with a Russian browser
-- WHEN a user signs up with `Accept-Language: ru-RU,ru;q=0.9`
+- WHEN a user signs up through the IdP callback with `Accept-Language: ru-RU,ru;q=0.9`
 - THEN `GET /settings` returns locale `ru` and timezone `UTC`
 
 #### Scenario: Unknown language
@@ -39,3 +39,10 @@ The settings record SHALL be deleted with the account and SHALL be part of the a
 #### Scenario: Export
 - WHEN the user exports their data
 - THEN the export contains their locale and timezone
+
+### Requirement: Locale drives the shared shell
+The shell strings of the shared widgets package (header, switcher, profile menu, navigation controls) SHALL use the catalogue for the user's stored locale (`en`, `ru`, `uk`); changing the locale in Settings SHALL change them at once. Not reviewed by `ux-reviewer` (F5 open): clipping of ru and uk strings at 768px is unchecked.
+
+#### Scenario: Locale change
+- WHEN the user selects `uk` in Settings on a wide screen
+- THEN the application text and the shell strings switch to Ukrainian without reload and `PATCH /settings` stores it

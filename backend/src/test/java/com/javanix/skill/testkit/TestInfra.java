@@ -3,6 +3,8 @@ package com.javanix.skill.testkit;
 import com.javanix.skill.identity.internal.persistence.CredentialRepository;
 import com.javanix.skill.identity.internal.persistence.UserRepository;
 import com.javanix.skill.settings.internal.UserSettingsRepository;
+import com.javanix.skill.tree.edge.TreeService;
+import com.javanix.skill.tree.item.ItemRepository;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
@@ -14,25 +16,24 @@ import org.springframework.test.web.servlet.MockMvc;
 public class TestInfra {
 
     @Bean(destroyMethod = "stop")
-    GithubStub githubStub() {
-        return new GithubStub();
+    OidcStub oidcStub() {
+        return new OidcStub();
     }
 
     @Bean
-    DynamicPropertyRegistrar githubEndpoints(GithubStub github) {
+    DynamicPropertyRegistrar idpProperties(OidcStub idp) {
         return registry -> {
-            var provider = "spring.security.oauth2.client.provider.github.";
-            registry.add(provider + "authorization-uri", () -> github.baseUrl() + "/login/oauth/authorize");
-            registry.add(provider + "token-uri", () -> github.baseUrl() + "/login/oauth/access_token");
-            registry.add(provider + "user-info-uri", () -> github.baseUrl() + "/user");
+            registry.add("skills.auth.idp.issuer", idp::issuer);
+            registry.add("skills.auth.idp.client-id", () -> OidcStub.CLIENT_ID);
+            registry.add("skills.auth.idp.client-secret", () -> OidcStub.CLIENT_SECRET);
         };
     }
 
     @Bean
     TestUsers testUsers(SessionRepository<?> sessions, UserRepository users,
             CredentialRepository credentials, UserSettingsRepository settings,
-            ApplicationEventPublisher events) {
-        return new TestUsers(sessions, users, credentials, settings, events);
+            ApplicationEventPublisher events, ItemRepository items, TreeService tree) {
+        return new TestUsers(sessions, users, credentials, settings, events, items, tree);
     }
 
     @Bean

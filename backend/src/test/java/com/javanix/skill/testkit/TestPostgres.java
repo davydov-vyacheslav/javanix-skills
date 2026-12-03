@@ -8,7 +8,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @TestConfiguration(proxyBeanMethods = false)
 public class TestPostgres {
 
-    // keep in sync with deploy/docker/docker-compose.yml
+    // keep in sync with the Postgres version of the platform (portal CNPG cluster)
     @Bean
     @ServiceConnection
     PostgreSQLContainer postgres() {

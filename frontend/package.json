@@ -1,6 +1,7 @@
 {
-  "name": "skill-frontend",
+  "name": "skills-frontend",
   "private": true,
+  "license": "AGPL-3.0-or-later",
   "version": "0.1.0",
   "type": "module",
   "scripts": {
@@ -20,6 +21,7 @@
     "format:check": "prettier --check ."
   },
   "dependencies": {
+    "@davydov-vyacheslav/widgets": "0.2.1",
     "@tanstack/react-query": "5.107.1",
     "openapi-fetch": "0.17.0",
     "react": "19.3.1",

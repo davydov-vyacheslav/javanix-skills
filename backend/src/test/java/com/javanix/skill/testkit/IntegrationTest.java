@@ -9,7 +9,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 
 /**
- * Full-stack test on real Postgres, a GitHub stub and MockMvc. Every class using it shares one cached Spring
+ * Full-stack test on real Postgres, an OIDC stub and MockMvc. Every class using it shares one cached Spring
  * context, so do not add per-class configuration (properties, extra beans) to it.
  *
  * <p>Testkit, reused by every module: inject {@link Api} and {@link TestUsers}.

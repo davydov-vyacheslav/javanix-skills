@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { onUnauthorized } from './api/client'
 import { errorKey } from './api/problems'
 import { LoginPage } from './features/identity/LoginPage'
@@ -9,8 +9,21 @@ import { SettingsPage } from './features/settings/SettingsPage'
 import { useTimezoneDetection } from './features/settings/useTimezoneDetection'
 import { LocaleProvider, deviceLocale, useT } from './i18n'
 import { navigate, useLocation } from './router'
+import { Shell } from './features/shell/Shell'
 
-/** Signed-in routes: `/` and anything unknown land on /settings until the tree screen exists. */
+// the map and its layout are only loaded for the tree screen, not for settings or sign-in
+const TreePage = lazy(() => import('./features/tree/TreePage').then((m) => ({ default: m.TreePage })))
+
+function Loading() {
+  const t = useT()
+  return (
+    <p role="status" className="text-muted p-4">
+      {t('common.loading')}
+    </p>
+  )
+}
+
+/** Signed-in routes: the tree at `/`, settings at `/settings`; anything unknown lands on `/`. */
 function SignedIn({
   name,
   avatarUrl,
@@ -24,16 +37,27 @@ function SignedIn({
 }) {
   const { path } = useLocation()
   useTimezoneDetection(settings)
+  const known = path === '/' || path === '/settings'
   useEffect(() => {
-    if (path !== '/settings') navigate('/settings', true)
-  }, [path])
-  return <SettingsPage name={name} avatarUrl={avatarUrl} settings={settings} settingsError={settingsError} />
+    if (!known) navigate('/', true)
+  }, [known])
+  return (
+    <Shell name={name} avatarUrl={avatarUrl}>
+      {path === '/settings' ? (
+        <SettingsPage name={name} avatarUrl={avatarUrl} settings={settings} settingsError={settingsError} />
+      ) : (
+        <Suspense fallback={<Loading />}>
+          <TreePage timeZone={settings?.timezone} />
+        </Suspense>
+      )}
+    </Shell>
+  )
 }
 
 function Retry({ error, onRetry }: { error: unknown; onRetry: () => void }) {
   const t = useT()
   return (
-    <main className="mx-auto flex min-h-dvh max-w-xl flex-col justify-center gap-4 px-4">
+    <main className="safe-pad mx-auto flex min-h-dvh max-w-xl flex-col justify-center gap-4 px-4">
       <p role="alert">{t(errorKey(error))}</p>
       <button type="button" className="border-line bg-surface min-h-11 rounded-xl border px-4" onClick={onRetry}>
         {t('common.retry')}
@@ -49,6 +73,10 @@ export default function App() {
   // the stored user locale once settings have loaded; the device locale before, when signed out and when they fail
   const settings = useSettings(me.data != null)
   const locale = (me.data ? settings.data?.locale : undefined) ?? deviceLocale()
+
+  useEffect(() => {
+    document.documentElement.lang = locale
+  }, [locale])
 
   useEffect(() => {
     onUnauthorized(() => qc.setQueryData(ME_KEY, null))

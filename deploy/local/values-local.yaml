@@ -1,0 +1,28 @@
+# Local k3d install of the chart (infrastructure/local/up.sh creates the cluster, namespace skills and the Secrets).
+#   docker build -f deploy/Dockerfile -t localhost:5001/skills:dev .  &&  docker push localhost:5001/skills:dev
+#   helm upgrade --install skills deploy/chart -n skills -f deploy/local/values-local.yaml --wait
+# Browser: http://skills.localhost:9000 (Traefik on the k3d load balancer).
+image:
+  # pods pull from the in-cluster name of the registry that localhost:5001 pushes to
+  repository: portal-registry:5000/skills
+  tag: dev
+  pullPolicy: Always
+
+auth:
+  idp:
+    # as in the ID token, and as the browser reaches the IdP
+    issuer: http://localhost:9000
+    # the pod cannot reach localhost:9000; its namespace carries portal.dev/idp-client=true
+    internalUrl: http://auth-server.idp.svc.cluster.local
+
+portal:
+  # the local apps.json (infrastructure/envs/local/apps-json.yaml): the app switcher shows rwx and skills
+  appsUrl: http://apps.localhost:9000/apps.json
+
+ingress:
+  host: skills.localhost
+
+networkPolicy:
+  # the monitoring namespace (Alloy) scrapes the management port 8081
+  monitoringNamespaceLabels:
+    kubernetes.io/metadata.name: monitoring

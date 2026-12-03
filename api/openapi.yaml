@@ -7,7 +7,7 @@ info:
     Server interfaces are generated (openapi-generator); TS client types are generated (openapi-typescript).
     OpenAPI-first: never hand-duplicate API contracts.
 
-    Authentication: GitHub OAuth only. A successful login sets the opaque session cookie `SESSION` (see the cookieAuth scheme); every endpoint except `GET /info`, the GitHub login redirects (the browser starts at Spring's `/oauth2/authorization/github`, which is not part of this contract, and returns on `/auth/github/callback`) and the actuator probes needs it, otherwise the response is 401. CSRF: every mutating request (POST, PUT, PATCH, DELETE) must carry the header `X-XSRF-TOKEN` with the value of the readable `XSRF-TOKEN` cookie (double-submit); a missing or wrong token is 403 with code `csrf` and nothing changes. GET requests need no token. The API is same-origin, so there is no CORS.
+    Authentication: OIDC through the portal identity provider (IdP) only. A successful login sets the opaque session cookie `SESSION` (see the cookieAuth scheme); every endpoint except `GET /info`, the OIDC login redirects (the browser starts at Spring's `/oauth2/authorization/idp`, which is not part of this contract, and returns on `/auth/oidc/callback`) and the actuator probes needs it, otherwise the response is 401. CSRF: every mutating request (POST, PUT, PATCH, DELETE) must carry the header `X-XSRF-TOKEN` with the value of the readable `XSRF-TOKEN` cookie (double-submit); a missing or wrong token is 403 with code `csrf` and nothing changes. GET requests need no token. The API is same-origin, so there is no CORS.
 
 servers:
   - url: /
@@ -18,13 +18,17 @@ security:
 
 tags:
   - name: auth
-    description: Authentication (GitHub OAuth)
+    description: Authentication (OIDC through the portal IdP)
   - name: me
     description: Current user
   - name: settings
     description: Per-user language and timezone
+  - name: tree
+    description: The per-user tree of groups, nodes and dependency edges
   - name: platform
     description: Public information about the running server
+  - name: portal
+    description: Runtime configuration for the portal integration
 
 paths:
   /api/v1/info:
@@ -42,14 +46,30 @@ paths:
               schema:
                 $ref: '#/components/schemas/ServerInfo'
 
-  /api/v1/auth/github/callback:
+  /api/v1/portal:
+    get:
+      tags: [portal]
+      operationId: getPortal
+      summary: Get the portal runtime configuration
+      description: The public URL of the portal's `apps.json` for the app switcher, from the deployment setting `skills.portal.apps-url`. `appsUrl` is null when the deployment has no switcher.
+      responses:
+        '200':
+          description: Portal configuration
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Portal'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/auth/oidc/callback:
     get:
       tags: [auth]
-      operationId: githubLoginCallback
-      summary: GitHub login callback
+      operationId: oidcLoginCallback
+      summary: OIDC login callback
       description: |
-        Registered as the OAuth App callback URL (local dev: `http://localhost:8080/api/v1/auth/github/callback`). Browser navigation (the login starts at `/oauth2/authorization/github`, served by Spring Security and outside this contract). Validates `state`, exchanges the code server-side with the client secret, finds or creates the user (open sign-up), starts the session and sets the `SESSION` cookie. The GitHub access token is discarded.
-        Success: 302 to `/`. Any failure (user cancelled, account disabled, bad or missing `state`, GitHub error) is one generic 302 to `/login?error` with no reason; no session is started.
+        The redirect URI registered at the IdP for client `skills` (local dev: `http://localhost:8080/api/v1/auth/oidc/callback`). Browser navigation (the login starts at `/oauth2/authorization/idp`, served by Spring Security and outside this contract). Validates `state`, exchanges the code server-side with the client secret and PKCE, validates the ID token, finds or creates the user by the IdP `sub` (open sign-up), starts the session and sets the `SESSION` cookie. The IdP tokens are discarded.
+        Success: 302 to `/`. Any failure (user cancelled, account disabled, bad or missing `state`, IdP error or invalid ID token) is one generic 302 to `/login?error` with no reason; no session is started.
       security: []
       parameters:
         - name: code
@@ -65,7 +85,7 @@ paths:
         - name: error
           in: query
           required: false
-          description: Set by GitHub when the user denies access
+          description: Set by the IdP when the user denies access
           schema:
             type: string
       responses:
@@ -86,10 +106,14 @@ paths:
       tags: [auth]
       operationId: logout
       summary: Logout and clear session
-      description: Invalidates the session server-side, expires the `SESSION` cookie and returns 204. Idempotent, so without a valid session it also returns 204. Needs the CSRF header when a session exists.
+      description: Invalidates the session server-side, expires the `SESSION` cookie and returns the URL the browser must navigate to next, the identity provider's end-session URL (with the ID token hint and the post-logout return to `/`), or `/` when the session had no ID token. Idempotent, so without a valid session it also returns 200 with `/` (the client can always call it to reach a clean state). Needs the CSRF header when a session exists.
       responses:
-        '204':
+        '200':
           description: Logged out
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogoutResult'
         '403':
           $ref: '#/components/responses/Forbidden'
 
@@ -178,7 +202,300 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
+  /api/v1/tree:
+    get:
+      tags: [tree]
+      operationId: getTree
+      summary: Read the whole tree
+      description: All items (the root, groups, nodes) and all edges of the current user in one response (personal scale). Items are ordered by creation time, then id; the client derives sibling order from that and chain order from the edges. A new user gets the root and the sample tree.
+      responses:
+        '200':
+          description: The tree
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Tree'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/groups:
+    post:
+      tags: [tree]
+      operationId: createGroup
+      summary: Create a group
+      description: |
+        The id is chosen by the client. Creating with an id the user already owns is idempotent: 200 with the stored group, nothing changes (the body is not compared). An id owned by another user is 404; an owned id of the other kind is 409 `id_conflict`.
+        The parent must be a group of the user (404 otherwise). A group whose parent is the root is a branch and needs a `color`; a group elsewhere with a `color` is 400 `validation`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateGroupRequest'
+      responses:
+        '201':
+          description: Group created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TreeItem'
+        '200':
+          description: The group already existed (idempotent repeat)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TreeItem'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/v1/groups/{id}:
+    patch:
+      tags: [tree]
+      operationId: updateGroup
+      summary: Rename a group or set the colour of a branch
+      description: Partial update, at least one property is required. A colour on anything but a branch (a direct child of the root) is 400 `validation`; the root cannot be renamed (400 `validation`). When `version` is sent and differs from the stored one the response is 409 `version_conflict`.
+      parameters:
+        - $ref: '#/components/parameters/ItemId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateGroupRequest'
+      responses:
+        '200':
+          description: Group updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TreeItem'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/v1/nodes:
+    post:
+      tags: [tree]
+      operationId: createNode
+      summary: Create a node
+      description: |
+        The id is chosen by the client; a repeat with an owned id is idempotent (200, as for groups). The node starts `not_started`. The parent must be a group of the user. Without `predecessorIds` the node gets the entry edge from its parent group; with them it gets an edge from each listed node instead (they must be nodes of the user, else 404) and no entry edge. Edges are checked as in `POST /edges`: an archived predecessor is 409 `edge_violates_invariant`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateNodeRequest'
+      responses:
+        '201':
+          description: Node created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TreeItem'
+        '200':
+          description: The node already existed (idempotent repeat)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TreeItem'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/v1/nodes/{id}:
+    patch:
+      tags: [tree]
+      operationId: updateNode
+      summary: Edit a node
+      description: |
+        `title`, `deadline` and `details` are replaced as a whole (an absent `deadline` or `details` clears it; the generated server cannot tell null from absent). On a closed node (`done`, `archived`) title and details stay editable but a changed deadline is 400 `validation`. The status dates are optional corrections: `startedOn` for an active or closed node, `completedOn` for a `done` node, `archivedOn` for an `archived` node; absent means unchanged, a date that does not apply to the node's status is 409 `invalid_date`. Dates must not be in the future in the user's timezone and a closing date must not precede `startedOn` (409 `invalid_date`). Status and edges never change here. When `version` is sent and differs from the stored one the response is 409 `version_conflict`.
+      parameters:
+        - $ref: '#/components/parameters/ItemId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateNodeRequest'
+      responses:
+        '200':
+          description: Node updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TreeItem'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/v1/nodes/{id}/transitions:
+    post:
+      tags: [tree]
+      operationId: transitionNode
+      summary: Change the status of a node
+      description: |
+        Allowed: `not_started -> active` (409 `predecessors_not_done` while a predecessor node is not `done`), `active -> done`, `active -> archived` (409 `has_successors` while successors exist). Everything else, including any move out of `done` or `archived`, is 409 `invalid_transition`. `date` is the date the node became active, done or archived; it defaults to today in the user's timezone, must not be in the future and a closing date must not precede `startedOn` (409 `invalid_date`). Nothing changes on error.
+      parameters:
+        - $ref: '#/components/parameters/ItemId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransitionRequest'
+      responses:
+        '200':
+          description: Node after the transition
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TreeItem'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/v1/edges:
+    post:
+      tags: [tree]
+      operationId: createEdge
+      summary: Add a dependency edge
+      description: |
+        The predecessor is a node or a group, the successor a node, both of the user (404 otherwise). Creating an existing edge is idempotent (200). Rejected with 409 `would_create_cycle` when it closes a cycle among nodes, and `edge_violates_invariant` when the predecessor is `archived` or the successor is `active`, `done` or `archived` and the predecessor is a node that is not `done`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Edge'
+      responses:
+        '201':
+          description: Edge created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Edge'
+        '200':
+          description: The edge already existed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Edge'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/v1/edges/{predecessorId}/{successorId}:
+    delete:
+      tags: [tree]
+      operationId: deleteEdge
+      summary: Remove a dependency edge
+      description: 409 `last_incoming_edge` when it is the only incoming edge of the successor (add the new edge first to rewire). Edges between closed nodes are history and are not removed (409 `edge_violates_invariant`).
+      parameters:
+        - name: predecessorId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: successorId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Edge removed
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/v1/items:delete:
+    post:
+      tags: [tree]
+      operationId: deleteItems
+      summary: Delete items (batch, atomic)
+      description: |
+        All ids are validated and deleted as a whole or not at all; an unknown id (or another user's) is 404 for the whole request. A node without successors is deleted with its edges. A node with successors or a non-empty group needs `recursive=true` (else 409 `recursive_required`, `itemIds` lists the items concerned). With `recursive`, a node deletes itself and all transitive successors, a group all its descendants; if any node of that set has an edge from or to a node outside it (an entry edge from a group outside the set counts), the response is 409 `subtree_has_outside_edges` with those edges in `edges`. The root cannot be deleted (409 `root_not_deletable`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeleteItemsRequest'
+      responses:
+        '204':
+          description: Items deleted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
 components:
+  parameters:
+    ItemId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
   schemas:
     Problem:
       type: object
@@ -204,7 +521,19 @@ components:
             validation (schema or field rule violated, incl. an empty PATCH body, an invalid locale and an unknown timezone; see errors),
             unauthorized (401, no valid session),
             csrf (403, missing or invalid X-XSRF-TOKEN on a mutating request),
-            not_found (404, unknown id or another user's id).
+            not_found (404, unknown id or another user's id; cross-user access is never distinguishable from absence),
+            tree rules, all 409: invalid_transition, predecessors_not_done (itemIds = the predecessors not done), has_successors (itemIds = the successors), edge_violates_invariant, would_create_cycle, last_incoming_edge, recursive_required (itemIds), subtree_has_outside_edges (edges), root_not_deletable, invalid_date, version_conflict, id_conflict (the id belongs to an item of the user of the other kind).
+        itemIds:
+          type: array
+          description: Items the problem is about (see code)
+          items:
+            type: string
+            format: uuid
+        edges:
+          type: array
+          description: Blocking edges (subtree_has_outside_edges)
+          items:
+            $ref: '#/components/schemas/Edge'
         errors:
           type: array
           description: Field-level validation errors
@@ -216,6 +545,16 @@ components:
                 type: string
               message:
                 type: string
+
+    Portal:
+      type: object
+      required: [appsUrl]
+      properties:
+        appsUrl:
+          type: string
+          format: uri
+          nullable: true
+          description: Public URL of the portal `apps.json`; null when there is no app switcher
 
     ServerInfo:
       type: object
@@ -233,6 +572,14 @@ components:
       enum: [en, ru, uk]
       description: Supported UI languages (system text only; user data is never translated); the one list shared by the settings record and PATCH /settings.
 
+    LogoutResult:
+      type: object
+      required: [redirectUrl]
+      properties:
+        redirectUrl:
+          type: string
+          format: uri-reference
+          description: Where the client navigates the browser to finish signing out
     Me:
       type: object
       required: [id, displayName]
@@ -242,7 +589,7 @@ components:
           format: uuid
         displayName:
           type: string
-          description: From the credential metadata (GitHub name, falling back to the login)
+          description: IdP `name` claim, falling back to `preferred_username`
         avatarUrl:
           type: string
           format: uri
@@ -279,6 +626,216 @@ components:
         locale:
           $ref: '#/components/schemas/UiLocale'
 
+    BranchColor:
+      type: string
+      description: Palette token of a branch; the UI maps each id to a light and a dark shade
+      enum: [red, orange, amber, green, teal, blue, purple, pink]
+
+    ItemKind:
+      type: string
+      enum: [group, node]
+
+    TreeItem:
+      type: object
+      description: A group (the root, a branch, a nested group) or a node. The node-only properties are null for groups. The root is the item with a null `parentId`; its children are the branches.
+      required: [id, kind, parentId, title, color, effectiveColor, createdAt, version, status, deadline, startedOn, completedOn, archivedOn, details]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          $ref: '#/components/schemas/ItemKind'
+        parentId:
+          type: string
+          format: uuid
+          nullable: true
+        title:
+          type: string
+          description: Short name, 1 to 20 characters; long text goes into details
+        color:
+          type: string
+          nullable: true
+          description: Palette token (BranchColor); set only on branches
+        effectiveColor:
+          type: string
+          nullable: true
+          description: The colour of the ancestor branch (the branch's own colour on a branch); null on the root. Read-only.
+        createdAt:
+          type: string
+          format: date-time
+        version:
+          type: integer
+          format: int64
+          description: Increments on every change; send it back in PATCH for conflict detection
+        status:
+          type: string
+          enum: [not_started, active, done, archived]
+          nullable: true
+        deadline:
+          type: string
+          format: date
+          nullable: true
+        startedOn:
+          type: string
+          format: date
+          nullable: true
+        completedOn:
+          type: string
+          format: date
+          nullable: true
+        archivedOn:
+          type: string
+          format: date
+          nullable: true
+        details:
+          type: string
+          nullable: true
+
+    Edge:
+      type: object
+      description: Dependency predecessor -> successor. An edge whose predecessor is a group is an entry edge.
+      required: [predecessorId, successorId]
+      properties:
+        predecessorId:
+          type: string
+          format: uuid
+        successorId:
+          type: string
+          format: uuid
+
+    Tree:
+      type: object
+      required: [items, edges]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TreeItem'
+        edges:
+          type: array
+          items:
+            $ref: '#/components/schemas/Edge'
+
+    CreateGroupRequest:
+      type: object
+      required: [id, parentId, title]
+      properties:
+        id:
+          type: string
+          format: uuid
+        parentId:
+          type: string
+          format: uuid
+        title:
+          type: string
+          minLength: 1
+          maxLength: 20
+        color:
+          allOf:
+            - $ref: '#/components/schemas/BranchColor'
+          description: Palette token; required for a branch, forbidden elsewhere
+
+    UpdateGroupRequest:
+      type: object
+      minProperties: 1
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 20
+        color:
+          allOf:
+            - $ref: '#/components/schemas/BranchColor'
+          description: Palette token; branches only
+        version:
+          type: integer
+          format: int64
+
+    CreateNodeRequest:
+      type: object
+      required: [id, parentId, title]
+      properties:
+        id:
+          type: string
+          format: uuid
+        parentId:
+          type: string
+          format: uuid
+          description: The group the node hangs under
+        title:
+          type: string
+          minLength: 1
+          maxLength: 20
+        deadline:
+          type: string
+          format: date
+        details:
+          type: string
+          maxLength: 10000
+        predecessorIds:
+          type: array
+          description: Node predecessors replacing the entry edge; absent or empty means the entry edge from the parent group
+          maxItems: 50
+          items:
+            type: string
+            format: uuid
+
+    UpdateNodeRequest:
+      type: object
+      required: [title]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 20
+        deadline:
+          type: string
+          format: date
+          description: Absent clears the deadline
+        details:
+          type: string
+          maxLength: 10000
+          description: Absent clears the details
+        startedOn:
+          type: string
+          format: date
+        completedOn:
+          type: string
+          format: date
+        archivedOn:
+          type: string
+          format: date
+        version:
+          type: integer
+          format: int64
+
+    TransitionRequest:
+      type: object
+      required: [to]
+      properties:
+        to:
+          type: string
+          enum: [active, done, archived]
+        date:
+          type: string
+          format: date
+          description: Date of the change; defaults to today in the user's timezone
+
+    DeleteItemsRequest:
+      type: object
+      required: [ids]
+      properties:
+        ids:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            type: string
+            format: uuid
+        recursive:
+          type: boolean
+          default: false
+
     AccountExport:
       type: object
       required: [exportedAt, user, settings]
@@ -290,12 +847,19 @@ components:
           $ref: '#/components/schemas/Me'
         settings:
           $ref: '#/components/schemas/UserSettings'
+        tree:
+          $ref: '#/components/schemas/Tree'
 
   responses:
     BadRequest:
       description: Bad request (code validation, with errors[])
       content:
         application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+        # also declared as application/json: the server interface of an operation without a success body takes its
+        # `produces` from the error responses, and `Accept: application/json` alone would be refused with 406
+        application/json:
           schema:
             $ref: '#/components/schemas/Problem'
 
@@ -305,11 +869,33 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
+        # also declared as application/json: the server interface of an operation without a success body takes its
+        # `produces` from the error responses, and `Accept: application/json` alone would be refused with 406
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
 
     Forbidden:
       description: Forbidden (code csrf - missing or invalid X-XSRF-TOKEN; nothing changed)
       content:
         application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+        # also declared as application/json: the server interface of an operation without a success body takes its
+        # `produces` from the error responses, and `Accept: application/json` alone would be refused with 406
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+
+    Conflict:
+      description: A tree rule was violated (409, see the code in the Problem description); nothing changed
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+        # also declared as application/json: the server interface of an operation without a success body takes its
+        # `produces` from the error responses, and `Accept: application/json` alone would be refused with 406
+        application/json:
           schema:
             $ref: '#/components/schemas/Problem'
 
@@ -319,6 +905,11 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
+        # also declared as application/json: the server interface of an operation without a success body takes its
+        # `produces` from the error responses, and `Accept: application/json` alone would be refused with 406
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
 
   securitySchemes:
     cookieAuth:
@@ -326,5 +917,5 @@ components:
       in: cookie
       name: SESSION
       description: |
-        Opaque server-side session id (Spring Session JDBC, HttpOnly, SameSite=Lax, Secure except on localhost), set by the GitHub login callback; 30-day rolling idle timeout.
+        Opaque server-side session id (Spring Session JDBC, HttpOnly, SameSite=Lax, Secure except on localhost), set by the OIDC login callback; 30-day rolling idle timeout.
         Mutating requests also need the CSRF header X-XSRF-TOKEN (double-submit with the readable XSRF-TOKEN cookie); a missing or wrong token is 403 `csrf`.

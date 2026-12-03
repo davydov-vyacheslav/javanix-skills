@@ -1,4 +1,5 @@
 import { errorKey } from '../../api/problems'
+import { Link } from '../../components/Link'
 import { useT } from '../../i18n'
 import { AboutSection } from './AboutSection'
 import { AccountSection } from './AccountSection'
@@ -16,7 +17,10 @@ interface Props {
 export function SettingsPage({ name, avatarUrl, settings, settingsError }: Props) {
   const t = useT()
   return (
-    <main className="mx-auto max-w-xl px-4 py-6">
+    <div className="mx-auto max-w-xl px-4 py-6">
+      <Link to="/" className="text-accent mb-2 flex min-h-11 items-center font-medium">
+        {t('settings.back')}
+      </Link>
       <h1 className="mb-4 text-2xl font-semibold">{t('settings.title')}</h1>
       <AccountSection name={name} avatarUrl={avatarUrl} />
       {settings ? (
@@ -28,6 +32,6 @@ export function SettingsPage({ name, avatarUrl, settings, settingsError }: Props
       ) : null}
       <AboutSection />
       <DataSection />
-    </main>
+    </div>
   )
 }

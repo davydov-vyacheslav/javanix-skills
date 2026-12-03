@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.javanix.skill.testkit.Api;
 import com.javanix.skill.testkit.IntegrationTest;
 import com.javanix.skill.testkit.TestUsers;
+import com.zaxxer.hikari.HikariDataSource;
 import java.nio.charset.StandardCharsets;
 import java.util.regex.Pattern;
 import javax.sql.DataSource;
@@ -13,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.tomcat.autoconfigure.TomcatServerProperties;
 import org.springframework.core.io.ClassPathResource;
 
 /** Schema, static assets, probes, info and headers. SPA fixture: src/test/resources/static/index.html. */
@@ -76,14 +78,14 @@ class PlatformTests {
 
     @Test
     void oauthPathsAreNotTheSpaFallback() {
-        // answered by Spring Security (redirect to GitHub), never index.html
-        assertThat(api.get("/oauth2/authorization/github").raw().getStatus()).isEqualTo(302);
+        // answered by Spring Security (redirect to the IdP), never index.html
+        assertThat(api.get("/oauth2/authorization/idp").raw().getStatus()).isEqualTo(302);
     }
 
     @Test
     void contentSecurityPolicyIsOnPagesApiAndNotFound() {
         var user = api.as(users.create());
-        var expected = new String[] {"img-src 'self' data: https://avatars.githubusercontent.com",
+        var expected = new String[] {"img-src 'self' data: https://avatars.githubusercontent.com https://auth.example.com",
                 "object-src 'none'", "base-uri 'self'", "frame-ancestors 'none'"};
         for (var response : new Api.Res[] {api.get("/tree/42"), user.get("/api/v1/me"), user.get("/api/v1/nope")}) {
             assertThat(response.header("Content-Security-Policy")).contains(expected);
@@ -97,11 +99,24 @@ class PlatformTests {
     }
 
     // no management port in this context: the rest of the actuator stays on the app port, behind the session
-    @ParameterizedTest
-    @ValueSource(strings = {"/actuator/info", "/actuator/prometheus"})
-    void otherActuatorEndpointsNeedASessionWithoutManagementPort(String path) {
-        api.get(path).expectProblem(401, "unauthorized");
-        api.as(users.create()).get(path).expect(200);
+    @Test
+    void prometheusNeedsASessionWithoutManagementPort() {
+        api.get("/actuator/prometheus").expectProblem(401, "unauthorized");
+        api.as(users.create()).get("/actuator/prometheus").expect(200);
+    }
+
+    // only health and prometheus are exposed; GET /api/v1/info serves the version
+    @Test
+    void infoEndpointIsNotExposed() {
+        api.as(users.create()).get("/actuator/info").expectProblem(404, null);
+    }
+
+    @Test
+    void connectionAndThreadLimitsAreSet(@Autowired HikariDataSource hikari, @Autowired TomcatServerProperties tomcat) {
+        assertThat(hikari.getMaximumPoolSize()).isEqualTo(4);
+        assertThat(hikari.getMinimumIdle()).isEqualTo(1);
+        assertThat(tomcat.getThreads().getMax()).isEqualTo(20);
+        assertThat(tomcat.getThreads().getMinSpare()).isEqualTo(2);
     }
 
     @Test

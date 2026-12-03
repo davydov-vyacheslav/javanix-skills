@@ -59,6 +59,7 @@ class MeController implements MeApi {
         var exportedAt = OffsetDateTime.now(clock.withZone(ZoneOffset.UTC));
         var export = new AccountExport(exportedAt, section(id, AccountExportContributor::user, "profile"),
                 section(id, AccountExportContributor::settings, "settings"));
+        contributors.stream().flatMap(c -> c.tree(id).stream()).findFirst().ifPresent(export::setTree);
         var disposition = ContentDisposition.attachment()
                 .filename("skill-export-" + exportedAt.toLocalDate() + ".json").build();
         return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString()).body(export);

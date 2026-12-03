@@ -1,6 +1,5 @@
 -- ============================================================================
 -- Skill Tree initial schema. Edited in place until the first deploy (see CLAUDE.md); append-only afterwards.
--- Domain tables arrive with the tree-core change.
 -- ============================================================================
 
 -- ============================================================================
@@ -14,7 +13,7 @@ CREATE TABLE users (
 );
 
 -- ============================================================================
--- credentials: login credentials (GitHub). data holds identity metadata only (login, name, avatar_url), never a token.
+-- credentials: login credentials (OIDC through the portal IdP). external_id is the IdP sub, data holds identity metadata only (login, name, avatar_url), never a token.
 -- ============================================================================
 CREATE TABLE credentials (
   id uuid PRIMARY KEY,
@@ -25,7 +24,7 @@ CREATE TABLE credentials (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   last_used_at timestamptz,
-  CONSTRAINT valid_type CHECK (type IN ('github')),
+  CONSTRAINT valid_type CHECK (type IN ('oidc')),
   CONSTRAINT unique_credential UNIQUE (type, external_id)
 );
 
@@ -41,6 +40,76 @@ CREATE TABLE user_settings (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- ============================================================================
+-- tree_item: groups and nodes of one user's tree. The root is the only item without a parent; its children are the
+-- branches. Type-specific data lives in tree_node (nodes) and tree_branch (branches); the composite foreign keys
+-- (item_id, kind, user_id) keep a subtype row from pointing at an item of the other kind or of another user. Enum columns hold the Java enum names.
+-- ============================================================================
+CREATE TABLE tree_item (
+  id uuid PRIMARY KEY,
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL,
+  kind text NOT NULL,
+  parent_id uuid REFERENCES tree_item(id) ON DELETE CASCADE,
+  title text NOT NULL,
+  version bigint NOT NULL,
+  CONSTRAINT valid_kind CHECK (kind IN ('GROUP', 'NODE')),
+  CONSTRAINT valid_title CHECK (length(btrim(title)) BETWEEN 1 AND 20),
+  CONSTRAINT node_has_parent CHECK (kind <> 'NODE' OR parent_id IS NOT NULL),
+  CONSTRAINT uq_tree_item_id_kind_user UNIQUE (id, kind, user_id)
+);
+
+-- exactly one root per user
+CREATE UNIQUE INDEX uq_tree_item_root ON tree_item(user_id) WHERE parent_id IS NULL;
+-- the tree in creation order
+CREATE INDEX idx_tree_item_user_created ON tree_item(user_id, created_at, id);
+CREATE INDEX idx_tree_item_parent_id ON tree_item(parent_id);
+
+-- ============================================================================
+-- tree_node: the completable unit (the item has kind NODE). started_on is set from active on, closed_on when the node is
+-- done or archived (the status says which); closing is only possible from active, so a closed node has both.
+-- ============================================================================
+CREATE TABLE tree_node (
+  item_id uuid PRIMARY KEY,
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind text NOT NULL DEFAULT 'NODE' CHECK (kind = 'NODE'),
+  status text NOT NULL,
+  deadline date,
+  details text,
+  started_on date,
+  closed_on date,
+  FOREIGN KEY (item_id, kind, user_id) REFERENCES tree_item(id, kind, user_id) ON DELETE CASCADE,
+  CONSTRAINT valid_status CHECK (status IN ('NOT_STARTED', 'ACTIVE', 'DONE', 'ARCHIVED')),
+  CONSTRAINT started_on_from_active CHECK ((status = 'NOT_STARTED') = (started_on IS NULL)),
+  CONSTRAINT closed_on_when_closed CHECK ((status IN ('DONE', 'ARCHIVED')) = (closed_on IS NOT NULL))
+);
+
+-- ============================================================================
+-- tree_branch: a group directly under the root (the "direct child of the root" rule is kept in code).
+-- ============================================================================
+CREATE TABLE tree_branch (
+  item_id uuid PRIMARY KEY,
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind text NOT NULL DEFAULT 'GROUP' CHECK (kind = 'GROUP'),
+  color text NOT NULL,
+  FOREIGN KEY (item_id, kind, user_id) REFERENCES tree_item(id, kind, user_id) ON DELETE CASCADE
+);
+
+-- ============================================================================
+-- tree_edge: dependency predecessor -> successor. The successor is a node, the predecessor a node or a group
+-- (an entry edge). user_id is redundant with the items and exists to scope every query.
+-- ============================================================================
+CREATE TABLE tree_edge (
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  predecessor_id uuid NOT NULL REFERENCES tree_item(id) ON DELETE CASCADE,
+  successor_id uuid NOT NULL REFERENCES tree_item(id) ON DELETE CASCADE,
+  PRIMARY KEY (predecessor_id, successor_id),
+  CONSTRAINT no_self_edge CHECK (predecessor_id <> successor_id)
+);
+
+CREATE INDEX idx_tree_edge_successor_id ON tree_edge(successor_id);
+CREATE INDEX idx_tree_edge_user_id ON tree_edge(user_id);
 
 -- ============================================================================
 -- Spring Session JDBC (spring-session-jdbc 4.1.1, schema-postgresql.sql, verbatim).

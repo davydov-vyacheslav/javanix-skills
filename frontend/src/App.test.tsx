@@ -16,10 +16,17 @@ function renderApp() {
 /** Opens the app signed in and waits until the settings sections are on screen. */
 async function openSettings(options: MockOptions = {}, device: [string[], string] = [['en-US'], 'UTC']) {
   setDevice(...device)
+  window.history.replaceState(null, '', '/settings')
   const api = mockApi(options)
   const view = renderApp()
   await screen.findByLabelText(/^(Language|Мова|Язык)$/)
   return { api, view }
+}
+
+function stubAssign() {
+  const assign = vi.fn()
+  vi.stubGlobal('location', { ...window.location, assign })
+  return assign
 }
 
 const wait = () => new Promise((resolve) => setTimeout(resolve, 30))
@@ -28,8 +35,8 @@ describe('login page', () => {
   it('shows only the login page to a signed-out visitor', async () => {
     mockApi({ me: null })
     renderApp()
-    const button = await screen.findByRole('link', { name: 'Sign in with GitHub' })
-    expect(button.getAttribute('href')).toBe('/oauth2/authorization/github')
+    const button = await screen.findByRole('link', { name: 'Sign in' })
+    expect(button.getAttribute('href')).toBe('/oauth2/authorization/idp')
     expect(screen.queryByText('Settings')).toBeNull()
     expect(screen.queryByRole('navigation')).toBeNull()
     expect(screen.queryByRole('alert')).toBeNull()
@@ -40,22 +47,22 @@ describe('login page', () => {
     window.history.replaceState(null, '', '/login?error')
     renderApp()
     expect((await screen.findByRole('alert')).textContent).toBe('Sign-in did not work. Please try again.')
-    expect(screen.getByRole('link', { name: 'Sign in with GitHub' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Sign in' })).toBeTruthy()
   })
 
   it('is in Russian on a Russian device when nobody is signed in', async () => {
     setDevice(['ru-RU', 'en'], 'UTC')
     mockApi({ me: null })
     renderApp()
-    expect(await screen.findByRole('link', { name: 'Войти через GitHub' })).toBeTruthy()
+    expect(await screen.findByRole('link', { name: 'Войти' })).toBeTruthy()
   })
 
-  it('sends a signed-in visitor on /login to settings', async () => {
+  it('sends a signed-in visitor on /login to the tree', async () => {
     mockApi()
     window.history.replaceState(null, '', '/login')
     renderApp()
-    await screen.findByRole('heading', { name: 'Settings' })
-    await waitFor(() => expect(window.location.pathname).toBe('/settings'))
+    await screen.findByRole('heading', { name: 'Skill Tree' })
+    await waitFor(() => expect(window.location.pathname).toBe('/'))
   })
 })
 
@@ -66,6 +73,13 @@ describe('language of system text', () => {
     expect(await screen.findByRole('heading', { name: 'Налаштування' })).toBeTruthy()
     await waitFor(() => expect(api.patches()).toContainEqual({ locale: 'uk' }))
     expect(api.count('GET', '/api/v1/me')).toBe(1)
+  })
+
+  it('sets the html lang from the active locale and follows a change', async () => {
+    await openSettings()
+    expect(document.documentElement.lang).toBe('en')
+    fireEvent.change(screen.getByLabelText('Language'), { target: { value: 'uk' } })
+    await waitFor(() => expect(document.documentElement.lang).toBe('uk'))
   })
 
   it('leaves user-entered data as typed', async () => {
@@ -82,6 +96,7 @@ describe('language of system text', () => {
 
   it('keeps the device locale and shows an error when settings fail to load', async () => {
     setDevice(['ru-RU'], 'UTC')
+    window.history.replaceState(null, '', '/settings')
     mockApi({ settingsStatus: 500 })
     renderApp()
     expect((await screen.findByRole('alert')).textContent).toBe('Что-то пошло не так. Попробуйте ещё раз.')
@@ -102,6 +117,29 @@ describe('settings screen', () => {
     expect(titles).toEqual(['Account', 'Language and timezone', 'About', 'Account data'])
   })
 
+  it('navigates to the end-session URL from the logout answer and drops the cache', async () => {
+    const { api } = await openSettings({ logoutRedirect: 'https://idp.example/logout?id_token_hint=x' })
+    const assign = stubAssign()
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://idp.example/logout?id_token_hint=x'))
+    expect(api.count('POST', '/api/v1/auth/logout')).toBe(1)
+  })
+
+  it.each(['csrf', 'network'] as const)('stays signed in and offers a retry when logout fails (%s)', async (fails) => {
+    const options: MockOptions = { logoutFails: fails }
+    const { api } = await openSettings(options)
+    const assign = stubAssign()
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
+    expect((await screen.findByRole('alert')).textContent).toBe('Could not sign out. Please try again.')
+    expect(assign).not.toHaveBeenCalled()
+    expect(screen.getByRole('heading', { name: 'Settings' })).toBeTruthy()
+
+    options.logoutFails = undefined
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/'))
+    expect(api.count('POST', '/api/v1/auth/logout')).toBe(2)
+  })
+
   it('shows initials when there is no avatar', async () => {
     await openSettings()
     expect(screen.getByTestId('avatar-initials').textContent).toBe('AL')
@@ -110,8 +148,9 @@ describe('settings screen', () => {
   it('signs out, sending the CSRF token on the POST only', async () => {
     document.cookie = 'XSRF-TOKEN=tok123'
     const { api } = await openSettings()
+    const assign = stubAssign()
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
-    expect(await screen.findByRole('link', { name: 'Sign in with GitHub' })).toBeTruthy()
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/'))
     const post = api.calls.find((c) => c.method === 'POST')!
     expect(post.path).toBe('/api/v1/auth/logout')
     expect(post.headers.get('X-XSRF-TOKEN')).toBe('tok123')
@@ -187,7 +226,7 @@ describe('account data', () => {
     const dialog = screen.getByRole('dialog')
     expect(dialog.textContent).toContain('permanently')
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
-    expect(await screen.findByRole('link', { name: 'Sign in with GitHub' })).toBeTruthy()
+    expect(await screen.findByRole('link', { name: 'Sign in' })).toBeTruthy()
     expect(api.count('DELETE', '/api/v1/me')).toBe(1)
   })
 

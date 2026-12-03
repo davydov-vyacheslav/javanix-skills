@@ -7,6 +7,9 @@ import com.javanix.skill.identity.internal.persistence.CredentialRepository;
 import com.javanix.skill.identity.internal.persistence.UserEntity;
 import com.javanix.skill.identity.internal.persistence.UserRepository;
 import com.javanix.skill.settings.internal.UserSettingsRepository;
+import com.javanix.skill.tree.edge.TreeService;
+import com.javanix.skill.tree.item.ItemEntity;
+import com.javanix.skill.tree.item.ItemRepository;
 import com.javanix.skill.identity.security.UserPrincipal;
 import jakarta.servlet.http.Cookie;
 import java.time.Instant;
@@ -24,7 +27,7 @@ import org.springframework.session.Session;
 import org.springframework.session.SessionRepository;
 
 /**
- * Test-only user factory (production cannot log in without GitHub). Writes the user, a github credential,
+ * Test-only user factory (production cannot log in without the IdP). Writes the user, an oidc credential,
  * the sign-up defaults (settings) and a real JDBC session, so requests pass the same filter chain as a browser's.
  */
 public class TestUsers {
@@ -34,14 +37,18 @@ public class TestUsers {
     private final CredentialRepository credentials;
     private final UserSettingsRepository settings;
     private final ApplicationEventPublisher events;
+    private final ItemRepository items;
+    private final TreeService tree;
 
     TestUsers(SessionRepository<?> sessions, UserRepository users, CredentialRepository credentials,
-            UserSettingsRepository settings, ApplicationEventPublisher events) {
+            UserSettingsRepository settings, ApplicationEventPublisher events, ItemRepository items, TreeService tree) {
         this.sessions = sessions;
         this.users = users;
         this.credentials = credentials;
         this.settings = settings;
         this.events = events;
+        this.items = items;
+        this.tree = tree;
     }
 
     public TestUser create() {
@@ -52,9 +59,20 @@ public class TestUsers {
         return create(timezone, "en");
     }
 
-    /** Signs up with the given locale (what identity derives from Accept-Language). */
+    /**
+     * Signs up with the given locale (what identity derives from Accept-Language), then drops the sample tree: most
+     * tests want a user whose tree is only the root. Use {@link #createWithSample} to keep it.
+     */
     public TestUser create(String timezone, String locale) {
-        // like a real sign-up: the event gives the user its settings record
+        var user = createWithSample(timezone, locale);
+        var sample = items.findByUserIdOrderByCreatedAtAscIdAsc(user.id()).stream()
+                .filter(item -> !item.isRoot()).map(ItemEntity::getId).toList();
+        tree.delete(user.id(), sample, true);
+        return user;
+    }
+
+    /** A real sign-up: the event gives the user its settings record, its root and the sample tree. */
+    public TestUser createWithSample(String timezone, String locale) {
         var user = createWithoutDefaults();
         events.publishEvent(new UserCreatedEvent(user.id(), locale));
         if (!"UTC".equals(timezone)) {
@@ -71,7 +89,7 @@ public class TestUsers {
         var now = Instant.now();
         users.save(new UserEntity(id, now));
         credentials.save(new CredentialEntity(UUID.randomUUID(), id,
-                new ExternalProfile("github", id.toString(), "gh-" + id, "Name " + id, null), now));
+                new ExternalProfile(id.toString(), "user-" + id, "Name " + id, null), now));
         return sessionFor(id);
     }
 
@@ -83,7 +101,7 @@ public class TestUsers {
     /** Another session (device) for an existing user. */
     public TestUser sessionFor(UUID userId) {
         var context = new SecurityContextImpl(UsernamePasswordAuthenticationToken.authenticated(
-                new UserPrincipal(userId), null, List.of(new SimpleGrantedAuthority("ROLE_USER"))));
+                new UserPrincipal(userId, null), null, List.of(new SimpleGrantedAuthority("ROLE_USER"))));
         return new TestUser(userId, save(sessions, context));
     }
 
@@ -105,7 +123,7 @@ public class TestUsers {
     public void backdateLastUsed(UUID userId) {
         var yesterday = Instant.now().minus(1, ChronoUnit.DAYS);
         for (var c : credentials.findByUserId(userId)) {
-            c.refresh(new ExternalProfile(c.getType(), c.getExternalId(), c.login(), c.name(), c.avatarUrl()), yesterday);
+            c.refresh(new ExternalProfile(c.getExternalId(), c.login(), c.name(), c.avatarUrl()), yesterday);
             credentials.save(c);
         }
     }

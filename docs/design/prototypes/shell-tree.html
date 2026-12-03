@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Skill Tree - wide shell prototype (portal-integration F1)</title>
+<!--
+  Static prototype of the widgets frame around the radial map. One file, no network, no build.
+  Plain CSS that mirrors the tokens of docs/design/design-system.md (the Tailwind theme snippet there maps to the same values).
+  Open it bare for the gallery (390, 844x390, 768, 1024, 1280) or with ?f=1 for one frame. Flags (gallery passes them on):
+    lang=en|ru|uk  theme=light|dark  rail=1|0 (forces; absent = default rule: rail below 1280, then the stored choice)
+    panel=1 (item selected: side panel from 1024, modal sheet below)  inset=1 (safe areas 24 top, 20 bottom)
+    fly=1 (hypothetical nav group "Reports" to show the rail flyout; skills ships two leaves only)  fly=open  cur=tree|settings|reports
+    nostore=1 (ignore localStorage)
+  The "map W x H" readout (bottom centre) is the measured width of the map area: the numbers in the design come from it.
+  Status: written, not run in a browser by the author (no browser was available); verify at 390 and the three widths.
+-->
+<style>
+:root{
+  --bg:#f2f2f7;--surface:#fff;--surface-2:#e9e9ee;--fg:#111114;--muted:#5c5c66;--line:#d4d4dc;
+  --accent:#0a5cd6;--accent-fg:#fff;--accent-soft:color-mix(in srgb,var(--accent) 14%,var(--surface));
+  --danger:#c0201a;--danger-fg:#fff;--scrim:rgba(0,0,0,.4);
+  --c-blue:#1d4ed8;--c-teal:#0f766e;--c-purple:#7e22ce;
+  --sat:0px;--sab:0px;--sal:0px;--sar:0px;
+  --header-h:3.5rem;--sidebar-w:14rem;--rail-w:3rem;--ease:cubic-bezier(.32,.72,0,1);
+  --shadow:0 8px 28px rgba(0,0,0,.18);
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme=light]){
+    --bg:#000;--surface:#1c1c1e;--surface-2:#2c2c2e;--fg:#f5f5f7;--muted:#a1a1aa;--line:#38383a;
+    --accent:#5aa9ff;--accent-fg:#00162e;--danger:#ff6b61;--danger-fg:#2a0000;--scrim:rgba(0,0,0,.6);
+    --c-blue:#60a5fa;--c-teal:#2dd4bf;--c-purple:#c084fc;color-scheme:dark;
+  }
+}
+:root[data-theme=dark]{
+  --bg:#000;--surface:#1c1c1e;--surface-2:#2c2c2e;--fg:#f5f5f7;--muted:#a1a1aa;--line:#38383a;
+  --accent:#5aa9ff;--accent-fg:#00162e;--danger:#ff6b61;--danger-fg:#2a0000;--scrim:rgba(0,0,0,.6);
+  --c-blue:#60a5fa;--c-teal:#2dd4bf;--c-purple:#c084fc;color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--fg);font:15px/20px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+
+/* ---------- frame: phone by default (no widgets chrome), body insets live here ---------- */
+.frame{display:flex;flex-direction:column;height:100dvh;overflow:hidden;padding:var(--sat) var(--sar) var(--sab) var(--sal)}
+.hdr,.side,.skip{display:none}
+.own{display:flex;align-items:center;gap:12px;height:56px;flex:none;padding:0 12px;background:var(--surface);border-bottom:1px solid var(--line)}
+.own h1{margin:0;font-size:17px;font-weight:600;flex:1}
+.own a{display:inline-flex;align-items:center;min-height:44px;padding:0 8px;color:var(--accent);font-weight:600;text-decoration:none}
+.body{flex:1;display:flex;min-height:0}
+
+/* ---------- wide shell: width >= 768 AND height >= 480 (one constant, one media string) ---------- */
+@media (min-width:48rem) and (min-height:30rem){
+  .own{display:none}
+  .frame{padding:0}
+  .skip{display:block;position:absolute;top:-4rem;left:.5rem;z-index:60;padding:.75rem 1rem;border-radius:8px;background:var(--accent);color:var(--accent-fg);font-weight:600;text-decoration:none}
+  .skip:focus{top:calc(var(--sat) + .5rem)}
+  .hdr{display:flex;align-items:center;gap:.5rem;flex:none;position:relative;z-index:20;
+    min-height:calc(var(--header-h) + var(--sat));padding:var(--sat) calc(var(--sar) + .75rem) 0 calc(var(--sal) + .75rem);
+    background:var(--surface);border-bottom:1px solid var(--line)}
+  .side{display:flex;flex-direction:column;gap:4px;flex:none;position:relative;z-index:25;
+    width:var(--sidebar-w);height:calc(100dvh - var(--header-h) - var(--sat));
+    padding:4px 8px var(--sab) calc(var(--sal) + 8px);background:var(--surface);border-right:1px solid var(--line);
+    transition:width .15s var(--ease)}
+  .side.rail{width:calc(var(--rail-w) + var(--sal));padding:4px 0 var(--sab) var(--sal);align-items:center}
+  .region{height:calc(100dvh - var(--header-h) - var(--sat));padding:0 var(--sar) var(--sab) 0;overflow:hidden}
+}
+.region{flex:1;min-width:0;display:flex;position:relative}
+.brand{display:flex;flex:1;align-items:center;gap:.5rem;min-width:0}
+.brand svg{width:1.75rem;height:1.75rem;flex:none}
+.brand b{font-size:17px;line-height:22px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hend{display:flex;align-items:center;gap:.25rem;flex:none}
+.ib{appearance:none;display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;border:0;border-radius:12px;background:transparent;cursor:pointer}
+.ib:active{background:var(--surface-2)}
+.av{width:32px;height:32px;border-radius:50%;background:var(--accent);color:var(--accent-fg);font-weight:700;display:inline-flex;align-items:center;justify-content:center}
+
+/* ---------- sidebar and rail ---------- */
+.side ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;width:100%}
+.side li{position:relative}
+.ni{appearance:none;position:relative;display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:0 12px 0 6px;border:0;border-radius:8px;background:transparent;text-align:start;text-decoration:none;cursor:pointer;color:var(--fg)}
+.ni svg{flex:none;width:20px;height:20px;margin-inline:2px}
+.ni .t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ni:active{background:var(--surface-2)}
+@media (hover:hover){.ni:hover{background:var(--surface-2)}}
+.ni[aria-current]{background:var(--accent-soft);color:var(--accent);font-weight:600;box-shadow:inset 3px 0 0 var(--accent)}
+.ni .chev{flex:none;transition:transform .12s}
+.ni[aria-expanded=true] .chev{transform:rotate(90deg)}
+.tog{border-bottom:0}
+.sep{height:1px;margin:4px 0;background:var(--line);width:100%;flex:none}
+.rail .sep{width:32px}
+.rail .ni{width:44px;padding:0;justify-content:center}
+.rail .ni .t,.rail .ni .chev{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);flex:none}
+.rail .ni svg{margin:0}
+/* rail tooltip: supplementary (hover and keyboard focus only; touch has no hover) */
+.rail .ni[data-tip]:focus-visible::after{content:attr(data-tip)}
+@media (hover:hover){.rail .ni[data-tip]:hover::after{content:attr(data-tip)}}
+.rail .ni::after{position:absolute;left:calc(100% + 8px);top:50%;transform:translateY(-50%);z-index:35;padding:4px 8px;border-radius:8px;background:var(--fg);color:var(--bg);font-size:13px;line-height:18px;font-weight:600;white-space:nowrap;pointer-events:none}
+.rail li:has(.fly:not([hidden])) .ni::after{content:none}
+/* flyout (rail) or inline children (expanded) */
+.fly{margin:0;padding:0}
+.rail .fly{position:absolute;left:calc(100% + 4px);top:0;z-index:30;min-width:12rem;max-width:min(18rem,calc(100vw - var(--rail-w) - 1rem));padding:8px;border:1px solid var(--line);border-radius:12px;background:var(--surface);box-shadow:var(--shadow);animation:pop 120ms var(--ease)}
+.rail .fly .cap{display:block;padding:4px 8px 6px;font-size:13px;line-height:18px;color:var(--muted)}
+.side:not(.rail) .fly{padding-inline-start:12px}
+.side:not(.rail) .fly .cap{display:none}
+.fly a{display:flex;align-items:center;min-height:44px;padding:0 8px;border-radius:8px;color:var(--fg);text-decoration:none}
+.fly a[aria-current]{background:var(--accent-soft);color:var(--accent);font-weight:600;box-shadow:inset 3px 0 0 var(--accent)}
+@keyframes pop{from{opacity:0;transform:translateX(-4px)}}
+
+/* ---------- map area ---------- */
+.mapwrap{position:relative;flex:1;min-width:0;overflow:hidden}
+.mapwrap svg{display:block;width:100%;height:100%;touch-action:none}
+.lbl{font:600 11px system-ui,-apple-system,"Segoe UI",sans-serif;fill:var(--fg);stroke:var(--bg);stroke-width:3px;paint-order:stroke;stroke-linejoin:round;text-anchor:middle}
+.chips{position:absolute;left:12px;right:12px;top:12px;display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;pointer-events:none}
+.chips::-webkit-scrollbar{display:none}
+.chips button{pointer-events:auto;flex:none;min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--line);background:var(--surface);display:inline-flex;align-items:center;gap:8px;cursor:pointer}
+.chips button[aria-pressed=true]{background:var(--accent);color:var(--accent-fg);border-color:var(--accent);font-weight:600}
+.chips i{width:12px;height:12px;border-radius:4px;display:inline-block}
+.zoom{position:absolute;right:12px;bottom:12px;display:flex;flex-direction:column;gap:8px}
+.zoom button,.leg{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--surface);font-size:20px;line-height:1;cursor:pointer}
+.leg{position:absolute;left:12px;bottom:12px;width:auto;padding:0 14px;font-size:14px}
+#measure{position:absolute;left:50%;bottom:4px;transform:translateX(-50%);padding:1px 8px;border-radius:8px;background:var(--surface-2);color:var(--muted);font-size:11px;line-height:16px;pointer-events:none}
+.panel{display:none;width:340px;flex:none;background:var(--surface);border-left:1px solid var(--line);overflow:auto;padding:16px}
+.panel h2,.sheet h2{margin:0 0 2px;font-size:20px;line-height:26px}
+.panel p,.sheet p{margin:0 0 12px;color:var(--muted)}
+.st{display:flex;align-items:center;gap:8px;margin-bottom:12px;font-weight:600}
+.btn{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--surface);cursor:pointer}
+.btn.p{background:var(--accent);border-color:var(--accent);color:var(--accent-fg);font-weight:600}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.has-panel .panel{display:block}
+@media (max-width:63.99rem){
+  .has-panel .panel{display:none}
+  .has-panel .sheet{display:block}
+  .has-panel .scrim{display:block}
+}
+.sheet,.scrim{display:none}
+.scrim{position:fixed;inset:0;z-index:70;background:var(--scrim)}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:71;max-height:60dvh;overflow:auto;padding:16px 16px calc(16px + var(--sab));background:var(--surface);border-radius:16px 16px 0 0;box-shadow:var(--shadow)}
+@media (prefers-reduced-motion:reduce){.side,.ni .chev{transition:none}.rail .fly{animation:none}}
+
+/* ---------- gallery ---------- */
+#gallery{padding:16px;max-width:1400px;margin:0 auto}
+#gallery h1{font-size:20px;margin:0 0 4px}
+#gallery p{margin:0 0 12px;color:var(--muted)}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.ctl label{display:flex;flex-direction:column;font-size:12px;color:var(--muted)}
+.ctl select{min-height:36px;font-size:14px;background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:0 8px}
+.fr{margin-bottom:24px}
+.fr h3{margin:0 0 6px;font-size:14px;font-weight:600}
+.fr .box{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--bg)}
+.fr iframe{border:0;display:block;transform-origin:0 0}
+</style>
+</head>
+<body>
+
+<div id="gallery" hidden>
+  <h1>Shell around the radial map: 390, 844x390, 768, 1024, 1280</h1>
+  <p>Each frame is this file with <code>?f=1</code> inside an iframe of the stated CSS size, so the media queries are real. Scaled down to fit the page; use the "map W x H" readout for the unscaled numbers.</p>
+  <div class="ctl" id="ctl"></div>
+  <div id="stage"></div>
+</div>
+
+<div class="frame" id="frame" hidden>
+  <a class="skip" href="#main" data-i="skip">Skip to content</a>
+  <header class="hdr" aria-label="Skill Tree">
+    <div class="brand">
+      <svg viewBox="0 0 28 28" aria-hidden="true" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round"><circle cx="14" cy="14" r="5"/><path d="M14 9V5M10 17.5 6.5 20M18 17.5l3.500 2.500"/><circle cx="14" cy="3.500" r="1.800" fill="var(--accent)" stroke="none"/><circle cx="5.500" cy="21" r="1.800" fill="var(--accent)" stroke="none"/><circle cx="22.500" cy="21" r="1.800" fill="var(--accent)" stroke="none"/></svg>
+      <b>Skill Tree</b>
+    </div>
+    <div class="hend">
+      <button class="ib" type="button" data-label="apps" aria-haspopup="dialog">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="5" r="1.800"/><circle cx="12" cy="5" r="1.800"/><circle cx="19" cy="5" r="1.800"/><circle cx="5" cy="12" r="1.800"/><circle cx="12" cy="12" r="1.800"/><circle cx="19" cy="12" r="1.800"/><circle cx="5" cy="19" r="1.800"/><circle cx="12" cy="19" r="1.800"/><circle cx="19" cy="19" r="1.800"/></svg>
+      </button>
+      <button class="ib" type="button" data-label="account" aria-haspopup="menu"><span class="av" aria-hidden="true">A</span></button>
+    </div>
+  </header>
+  <header class="own"><h1 data-i="tree">Skill tree</h1><a href="#" data-i="settings">Settings</a></header>
+
+  <div class="body">
+    <aside class="side" id="side">
+      <button class="ni tog" id="tog" type="button" aria-expanded="true" aria-controls="navbox" data-tip="">
+        <svg id="togIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+        <span class="t" id="togLbl">Hide navigation</span>
+      </button>
+      <div class="sep" role="presentation"></div>
+      <nav id="navbox" aria-label="Navigation"><ul id="nav"></ul></nav>
+    </aside>
+
+    <main class="region" id="main" tabindex="-1">
+      <h1 class="sr" data-i="tree">Skill tree</h1>
+      <div class="mapwrap" id="mapwrap">
+        <svg id="svg" role="group" aria-label="Skill tree map"></svg>
+        <div class="chips" id="chips"></div>
+        <button class="leg" type="button" data-i="legend">Legend and help</button>
+        <div class="zoom"><button type="button" aria-label="Zoom in">+</button><button type="button" aria-label="Zoom out">&minus;</button><button type="button" aria-label="Fit">&#9635;</button></div>
+        <div id="measure" aria-hidden="true"></div>
+      </div>
+      <aside class="panel" aria-label="Details">
+        <h2>10 km</h2><p>Sport / Running</p>
+        <div class="st"><svg width="22" height="22" viewBox="-24 -24 48 48" aria-hidden="true"><circle r="21" fill="none" stroke="var(--c-blue)" stroke-width="3"/><circle r="15" fill="var(--surface)" stroke="var(--c-blue)" stroke-width="7"/></svg><span data-i="active">Active</span></div>
+        <div class="row"><button class="btn p" type="button" data-i="done">Done</button><button class="btn" type="button" data-i="archive">Archive</button></div>
+      </aside>
+    </main>
+  </div>
+  <div class="scrim" aria-hidden="true"></div>
+  <section class="sheet" role="dialog" aria-modal="true" aria-label="Details">
+    <h2>10 km</h2><p>Sport / Running</p>
+    <div class="st"><span data-i="active">Active</span></div>
+    <div class="row"><button class="btn p" type="button" data-i="done">Done</button><button class="btn" type="button" data-i="archive">Archive</button></div>
+  </section>
+</div>
+
+<script>
+const q=new URLSearchParams(location.search);
+const S={
+  en:{skip:'Skip to content',tree:'Skill tree',settings:'Settings',hide:'Hide navigation',show:'Show navigation',nav:'Navigation',apps:'Apps',account:'Account',legend:'Legend and help',all:'All',root:'Root',active:'Active',done:'Done',archive:'Archive',reports:'Reports',r1:'Finished nodes',r2:'Archived nodes'},
+  ru:{skip:'Перейти к содержимому',tree:'Дерево навыков',settings:'Настройки',hide:'Скрыть навигацию',show:'Показать навигацию',nav:'Навигация',apps:'Приложения',account:'Аккаунт',legend:'Легенда и справка',all:'Все',root:'Корень',active:'Активно',done:'Готово',archive:'В архив',reports:'Отчёты',r1:'Завершённые узлы',r2:'Архивные узлы'},
+  uk:{skip:'Перейти до вмісту',tree:'Дерево навичок',settings:'Налаштування',hide:'Сховати навігацію',show:'Показати навігацію',nav:'Навігація',apps:'Застосунки',account:'Обліковий запис',legend:'Легенда і довідка',all:'Усі',root:'Корінь',active:'Активно',done:'Готово',archive:'В архів',reports:'Звіти',r1:'Завершені вузли',r2:'Архівні вузли'}
+};
+const lang=S[q.get('lang')]?q.get('lang'):'en', L=S[lang];
+const theme=q.get('theme'); if(theme==='light'||theme==='dark') document.documentElement.dataset.theme=theme;
+document.documentElement.lang=lang;
+if(q.has('f')) frame(); else gallery();
+
+/* ======================= gallery ======================= */
+function gallery(){
+  document.getElementById('gallery').hidden=false;
+  const opts={lang:['en','ru','uk'],theme:['auto','light','dark'],rail:['default','rail','expanded'],panel:['off','on'],inset:['off','on'],fly:['off','demo group','demo group open'],cur:['tree','settings','reports']};
+  const ctl=document.getElementById('ctl'), state={lang:'en',theme:'auto',rail:'default',panel:'off',inset:'off',fly:'off',cur:'tree'};
+  for(const k in opts){const l=document.createElement('label');l.textContent=k;const s=document.createElement('select');
+    opts[k].forEach(v=>{const o=document.createElement('option');o.textContent=v;s.appendChild(o)});
+    s.onchange=()=>{state[k]=s.value;build()};l.appendChild(s);ctl.appendChild(l)}
+  const frames=[[390,780,'390 x 780 phone portrait: no widgets chrome'],[844,390,'844 x 390 phone landscape: width passes 768 but height is under 480, so still no chrome'],[768,820,'768 x 820 tablet portrait'],[1024,768,'1024 x 768 tablet landscape'],[1280,800,'1280 x 800 laptop']];
+  const stage=document.getElementById('stage');
+  function build(){
+    stage.innerHTML=''; const avail=Math.min(stage.clientWidth||900,1368);
+    for(const [w,h,t] of frames){
+      const sc=Math.min(1,avail/w), p=new URLSearchParams({f:'1',lang:state.lang,nostore:'1',cur:state.cur});
+      if(state.theme!=='auto')p.set('theme',state.theme);
+      if(state.rail==='rail')p.set('rail','1'); if(state.rail==='expanded')p.set('rail','0');
+      if(state.panel==='on')p.set('panel','1'); if(state.inset==='on')p.set('inset','1');
+      if(state.fly!=='off')p.set('fly',state.fly==='demo group open'?'open':'1');
+      const d=document.createElement('div');d.className='fr';
+      d.innerHTML=`<h3>${t} (shown at ${Math.round(sc*100)}%)</h3><div class="box" style="width:${w*sc}px;height:${h*sc}px"><iframe title="${t}" width="${w}" height="${h}" style="transform:scale(${sc})" src="?${p}"></iframe></div>`;
+      stage.appendChild(d);
+    }
+  }
+  build(); addEventListener('resize',()=>{clearTimeout(build.t);build.t=setTimeout(build,150)});
+}
+
+/* ======================= one frame ======================= */
+function frame(){
+  const root=document.getElementById('frame'); root.hidden=false;
+  if(q.has('inset')){const r=document.documentElement.style;r.setProperty('--sat','24px');r.setProperty('--sab','20px')}
+  if(q.has('panel'))root.classList.add('has-panel');
+  document.querySelectorAll('[data-i]').forEach(e=>e.textContent=L[e.dataset.i]);
+  document.querySelectorAll('[data-label]').forEach(e=>e.setAttribute('aria-label',L[e.dataset.label]));
+  document.getElementById('navbox').setAttribute('aria-label',L.nav);
+
+  const icons={
+    tree:'<circle cx="12" cy="5.500" r="2.500"/><circle cx="6" cy="18.500" r="2.500"/><circle cx="18" cy="18.500" r="2.500"/><path d="M12 8v3.500M12 11.500H6V16M12 11.500h6V16"/>',
+    settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.900 4.900 7 7M17 17l2.100 2.100M4.900 19.100 7 17M17 7l2.100-2.100"/>',
+    reports:'<path d="M5 20V10M12 20V4M19 20v-7"/>'
+  };
+  const svg=n=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[n]}</svg>`;
+  const cur=q.get('cur')||'tree', fly=q.get('fly');
+  const nav=document.getElementById('nav');
+  const leaf=(id,label,icon)=>`<li><a class="ni" href="#${id}" data-tip="${label}" ${cur===id?'aria-current="page"':''}>${svg(icon)}<span class="t">${label}</span></a></li>`;
+  const group=`<li id="grp"><button class="ni" type="button" id="grpBtn" data-tip="${L.reports}" aria-expanded="false" aria-controls="grpFly" ${cur==='reports'?'aria-current="true"':''}>${svg('reports')}<span class="t">${L.reports}</span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+    <ul class="fly" id="grpFly" hidden><li class="cap" aria-hidden="true">${L.reports}</li><li><a href="#r1" ${cur==='reports'?'aria-current="page"':''}>${L.r1}</a></li><li><a href="#r2">${L.r2}</a></li></ul></li>`;
+  nav.innerHTML=leaf('tree',L.tree,'tree')+(fly?group:'')+leaf('settings',L.settings,'settings');
+
+  /* rail state: stored choice wins; else rail below 1280, expanded from it */
+  const side=document.getElementById('side'), tog=document.getElementById('tog');
+  const key='skill.sidebar', wideMq=matchMedia('(min-width:80rem)');
+  let chosen=null;
+  if(!q.has('nostore')){try{const v=localStorage.getItem(key);if(v==='rail'||v==='expanded')chosen=v}catch(e){}}
+  let forced=q.get('rail');
+  const isRail=()=>forced!==null?forced==='1':chosen?chosen==='rail':!wideMq.matches;
+  function paint(){
+    const r=isRail(); side.classList.toggle('rail',r);
+    tog.setAttribute('aria-expanded',String(!r));
+    const lbl=r?L.show:L.hide; document.getElementById('togLbl').textContent=lbl;
+    tog.setAttribute('aria-label',lbl); tog.dataset.tip=lbl;
+    document.getElementById('togIcon').innerHTML=r?'<path d="M9 5l7 7-7 7"/>':'<path d="M15 5l-7 7 7 7"/>';
+    closeFly(false);
+  }
+  tog.onclick=()=>{chosen=isRail()?'expanded':'rail';
+    if(!q.has('nostore')){try{localStorage.setItem(key,chosen)}catch(e){}}
+    forced=null; paint();};
+  wideMq.addEventListener('change',()=>{if(!chosen&&forced===null)paint()});
+
+  /* flyout: rail = popover beside the icon; expanded = inline children */
+  const gb=document.getElementById('grpBtn'), gf=document.getElementById('grpFly');
+  function openFly(focusFirst){if(!gb)return;gf.hidden=false;gb.setAttribute('aria-expanded','true');if(focusFirst)gf.querySelector('a').focus()}
+  function closeFly(refocus){if(!gb)return;gf.hidden=true;gb.setAttribute('aria-expanded','false');if(refocus)gb.focus()}
+  if(gb){
+    gb.onclick=()=>gf.hidden?openFly(side.classList.contains('rail')):closeFly(false);
+    gb.onkeydown=e=>{if(e.key==='ArrowRight'||e.key==='ArrowDown'){e.preventDefault();openFly(true)}else if(e.key==='Escape')closeFly(true)};
+    gf.onkeydown=e=>{const a=[...gf.querySelectorAll('a')],i=a.indexOf(document.activeElement);
+      if(e.key==='ArrowDown'){e.preventDefault();a[(i+1)%a.length].focus()}
+      else if(e.key==='ArrowUp'){e.preventDefault();a[(i-1+a.length)%a.length].focus()}
+      else if(e.key==='Escape'||(e.key==='ArrowLeft'&&side.classList.contains('rail'))){e.preventDefault();closeFly(true)}};
+    gf.addEventListener('focusout',e=>{if(side.classList.contains('rail')&&!gf.contains(e.relatedTarget)&&e.relatedTarget!==gb)closeFly(false)});
+    document.addEventListener('pointerdown',e=>{if(side.classList.contains('rail')&&!document.getElementById('grp').contains(e.target))closeFly(false)});
+  }
+  paint();
+  if(fly==='open')openFly(false);
+
+  /* map */
+  const wrap=document.getElementById('mapwrap'), sv=document.getElementById('svg'), meas=document.getElementById('measure');
+  const COL={blue:'var(--c-blue)',teal:'var(--c-teal)',purple:'var(--c-purple)'};
+  const frames=[{x:590,y:205,w:250,h:110,t:'Running',c:'blue'},{x:40,y:205,w:230,h:110,t:'Languages',c:'teal'},{x:330,y:40,w:240,h:80,t:'Portal',c:'purple'}];
+  const pills=[{x:526,y:260,t:'Sport',c:'blue'},{x:333,y:260,t:'Soft skills',c:'teal'},{x:450,y:150,t:'Projects',c:'purple'}];
+  const nodes=[{n:'5 km',x:630,y:265,k:'done',c:'blue'},{n:'10 km',x:710,y:265,k:'active',c:'blue',sel:1},{n:'21 km',x:790,y:265,k:'locked',c:'blue'},
+    {n:'B1',x:230,y:265,k:'done',c:'teal'},{n:'B2',x:160,y:265,k:'todo',c:'teal'},{n:'C1',x:90,y:265,k:'locked',c:'teal'},{n:'Diction',x:333,y:340,k:'todo',c:'teal'},
+    {n:'Deploy',x:385,y:84,k:'done',c:'purple'},{n:'PWA',x:450,y:84,k:'active',c:'purple',od:1},{n:'Push',x:515,y:84,k:'locked',c:'purple'}];
+  const lines=[[478,260,500,260,'blue'],[552,260,590,260,'blue'],[422,260,376,260,'teal'],[290,260,270,260,'teal'],[333,269,333,324,'teal'],[450,232,450,159,'purple'],[450,141,450,120,'purple']];
+  const edges=[[0,1,0],[1,2,1],[3,4,0],[4,5,1],[7,8,0],[8,9,1]];
+  const bounds={x0:40,x1:840,y0:28,y1:372};
+  const e=s=>String(s).replace(/&/g,'&amp;');
+  const pillSvg=(sx,sy,t,col,anchor)=>{const w=Math.round(t.length*6.6+16);const x=anchor==='start'?0:-w/2;
+    return `<g transform="translate(${sx.toFixed(1)} ${sy.toFixed(1)})"><rect x="${x}" y="-9" width="${w}" height="18" rx="9" fill="var(--surface)" stroke="${COL[col]}" stroke-width="1.500"/><text x="${x+w/2}" y="4" text-anchor="middle" style="font:600 11px system-ui,sans-serif;fill:var(--fg)">${e(t)}</text></g>`};
+  const glyph=(k,c)=>{const cc=COL[c];
+    if(k==='done')return `<circle r="16" fill="${cc}"/><path d="M-6,0 L-2,4.500 L6,-4.500" fill="none" stroke="var(--surface)" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round"/>`;
+    if(k==='active')return `<circle r="21" fill="none" stroke="${cc}" stroke-width="1.500"/><circle r="15" fill="var(--surface)" stroke="${cc}" stroke-width="4.500"/>`;
+    if(k==='todo')return `<circle r="16" fill="var(--surface)" stroke="${cc}" stroke-width="2"/><path d="M-3,-5.500 L5,0 L-3,5.500Z" fill="none" stroke="${cc}" stroke-width="1.800" stroke-linejoin="round"/>`;
+    return `<circle r="16" fill="var(--surface)" stroke="var(--muted)" stroke-width="1.500"/><rect x="-5" y="-1" width="10" height="8" rx="1.500" fill="var(--muted)"/><path d="M-3,-1 V-3.500 a3,3 0 0 1 6,0 V-1" fill="none" stroke="var(--muted)" stroke-width="1.800"/>`};
+  function render(){
+    const W=wrap.clientWidth,H=wrap.clientHeight; if(!W||!H)return;
+    meas.textContent=`map ${Math.round(W)} x ${Math.round(H)}`;
+    const padX=24,padT=64,padB=64;
+    const s=Math.max(.12,Math.min(3,(W-2*padX)/(bounds.x1-bounds.x0),(H-padT-padB)/(bounds.y1-bounds.y0)));
+    const tx=(W-(bounds.x1-bounds.x0)*s)/2-bounds.x0*s, ty=padT+((H-padT-padB)-(bounds.y1-bounds.y0)*s)/2-bounds.y0*s;
+    const P=(x,y)=>[tx+x*s,ty+y*s];
+    let o=`<defs>${['blue','teal','purple'].map(c=>`<marker id="m-${c}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10Z" fill="${COL[c]}"/></marker>`).join('')}</defs>`;
+    o+=`<rect width="${W}" height="${H}" fill="var(--bg)"/>`;
+    frames.forEach(f=>{const [x,y]=P(f.x,f.y);o+=`<rect x="${x}" y="${y}" width="${f.w*s}" height="${f.h*s}" rx="8" fill="color-mix(in srgb,${COL[f.c]} 6%,var(--bg))" stroke="color-mix(in srgb,${COL[f.c]} 55%,var(--bg))" stroke-dasharray="3 3"/>`});
+    lines.forEach(l=>{const a=P(l[0],l[1]),b=P(l[2],l[3]);o+=`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${COL[l[4]]}" stroke-opacity=".7" stroke-width="1.600"/>`});
+    edges.forEach(([i,j,dot])=>{const A=nodes[i],B=nodes[j],a=P(A.x,A.y),b=P(B.x,B.y);const dx=b[0]-a[0],dy=b[1]-a[1],d=Math.hypot(dx,dy),ux=dx/d,uy=dy/d;
+      const ra=(A.k==='active'?22:17)*s,rb=(B.k==='active'?22:17)*s+3;
+      o+=`<line x1="${a[0]+ux*ra}" y1="${a[1]+uy*ra}" x2="${b[0]-ux*rb}" y2="${b[1]-uy*rb}" stroke="${COL[A.c]}" stroke-width="3" ${dot?'stroke-dasharray="0.1 6" stroke-linecap="round"':''} marker-end="url(#m-${A.c})"/>`});
+    const rp=P(450,260);o+=`<g transform="translate(${rp[0]} ${rp[1]}) scale(${s})"><circle r="28" fill="var(--surface)" stroke="var(--fg)" stroke-width="2.500"/><text y="4" text-anchor="middle" style="font:700 12px system-ui;fill:var(--fg)">${L.root}</text></g>`;
+    nodes.forEach(n=>{const p=P(n.x,n.y);o+=`<g transform="translate(${p[0]} ${p[1]}) scale(${s})">${n.sel?'<circle r="25" fill="none" stroke="var(--fg)" stroke-width="2.500"/>':''}${glyph(n.k,n.c)}${n.od?'<g transform="translate(13 -13)"><circle r="7" fill="var(--danger)" stroke="var(--surface)" stroke-width="1.500"/><text y="3.500" text-anchor="middle" style="font:700 10px system-ui;fill:var(--danger-fg)">!</text></g>':''}</g>`;
+      if(n.k!=='locked'||s>.5)o+=`<text class="lbl" x="${p[0]}" y="${p[1]+28*s+8}">${e(n.n)}</text>`});
+    pills.forEach(p=>{const q2=P(p.x,p.y);o+=pillSvg(q2[0],q2[1],p.t,p.c)});
+    frames.forEach(f=>{const [x,y]=P(f.x,f.y);o+=pillSvg(x+8,y,f.t,f.c,'start')});
+    sv.setAttribute('viewBox',`0 0 ${W} ${H}`);sv.innerHTML=o;
+  }
+  const chips=document.getElementById('chips');
+  chips.innerHTML=`<button type="button" aria-pressed="true">${L.all}</button>`+[['Sport','blue'],['Soft skills','teal'],['Projects','purple']].map(([n,c])=>`<button type="button" aria-pressed="false"><i style="background:${COL[c]}"></i>${n}</button>`).join('');
+  new ResizeObserver(render).observe(wrap);
+  render();
+}
+</script>
+</body>
+</html>

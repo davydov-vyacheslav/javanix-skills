@@ -4,19 +4,20 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## State
 
-Phases 0 and 1 are done (see `docs/ROADMAP.md`; specs in `docs/openspec/specs/`: identity, settings, app-shell). Working end to end: GitHub login, sessions and CSRF, `/me`, export and delete account, settings (language, timezone), `GET /api/v1/info`, the SPA with the login page and the settings screen (en/ru/uk), the test kit (`Api`, `TestUsers`, `GithubStub`). No domain code yet: the `tree` module is an empty `package-info`. Next: phase 2, `tree-core` (proposal in `docs/openspec/changes/tree-core/`), then `tree-ui`. `SettingsService` and `UserSettingsView` currently live in `settings.internal`; move them to the module root when `tree` becomes their first consumer.
+Phases 0, 1 and 2 are done (see `docs/ROADMAP.md`; specs in `docs/openspec/specs/`: identity, settings, app-shell, platform, tree, tree-ui). Phase 3 (deploy on the portal, change `docs/openspec/changes/portal-integration/`, not archived) is partly done: Boot 4.2.0 and Modulith 2.2.0, AOT, OIDC login through the portal IdP (client `skills`; no GitHub code), logout with the IdP end-session URL, `GET /api/v1/portal`, the widgets shell (`@davydov-vyacheslav/widgets` with a collapsible rail) from 768px, chart on `portal-lib`, `deploy/Dockerfile` (jlink on alpine), `docs/infra-contract.md`. Not done or not verified: footprint (decided 2026-12-03 from arm64 k3d: soak median 267 MB, chart request 288Mi and limit 352Mi; re-measure on amd64 after the first deploy), CI never run on GitHub, nothing installed on a cluster, the ux review, the k3d rehearsal, and the portal prerequisites (IdP end-session fix, client, database entry, secrets, prod values). Remaining work by owner: `docs/openspec/changes/portal-integration/status.md`. Working end to end locally against stubs: sessions and CSRF, `/me`, export (including the tree) and delete account, settings (language, timezone), `GET /api/v1/info`, the tree (module `tree`: items, edges, status chain, deletion, per-user locking, English sample dataset) and its screen, a radial map (root in the centre, branch pills, dashed group frames, dependency arrows, branch filter chips, detail panel, create/edit, transitions, edges, single delete, branches via the root's panel), en/ru/uk UI, the test kit (`Api`, `TestUsers`, `OidcStub`). Item names are 1 to 20 characters; long text goes in a node's `details`. The map's visual reference is `docs/design/prototypes/tree-radial.html`. Next: finish phase 3, then phase 4 (PWA and offline). Unchecked on real devices: the tree screen on a phone, pinch and screen readers (planned after the first deploy). Known gaps of the map: no peek detent on the phone sheet, no list alternative to the map (see `Known gaps` in the tree-ui spec).
 
 ## Commands
 
-- Backend (`backend/`, Gradle wrapper, JDK 25): `./gradlew test`; one class `./gradlew test --tests '*ModulesTests'`; one method `./gradlew test --tests 'com.javanix.skill.ArchitectureTests.noStandardStreams'`; run `./gradlew bootRun --args=--spring.profiles.active=dev` (needs Postgres: `docker compose -f deploy/docker/docker-compose.yml up -d postgres`). `compileJava` first generates server interfaces from `api/openapi.yaml` into `build/generated/openapi`.
-- Tests that use `@IntegrationTest` start Postgres via Testcontainers and need Docker; `ModulesTests`, `ArchitectureTests` and the pure unit tests do not. `src/test/resources/application.properties` supplies the test GitHub client id and secret; run the app itself with `SKILL_GITHUB_CLIENT_ID` and `SKILL_GITHUB_CLIENT_SECRET` set (README: OAuth App setup). Testkit: inject `Api` and `TestUsers` (real sessions, no production bypass); every module needs a two-user isolation test.
-- Frontend (`frontend/`, Node 24): `npm ci`; `npm run dev` (:5173, proxies `/api` to :8080); `npm run lint`; `npm run typecheck`; `npm test -- --run`; one file `npx vitest run src/App.test.tsx`; `npm run build`. `src/api/schema.d.ts` is generated from the contract (`npm run api:gen`, run automatically by the other scripts) and git-ignored.
+- Backend (`backend/`, Gradle wrapper, JDK 25): `./gradlew test`; one class `./gradlew test --tests '*ModulesTests'`; one method `./gradlew test --tests 'com.javanix.skill.ArchitectureTests.noStandardStreams'`. `compileJava` first generates server interfaces from `api/openapi.yaml` into `build/generated/openapi`.
+- Run: `./gradlew bootRun` against the portal's k3d environment (IdP and database; steps in `docs/dev-notes.md`: `infrastructure/local/up.sh`, `db-forward.sh skills`, `deploy/local/.env`, the printed `SPRING_DATASOURCE_*` exports). There is no compose stack and no mock login. This path needs the portal prerequisites P2 to P5 and has not been run end to end.
+- Tests that use `@IntegrationTest` start Postgres via Testcontainers and need Docker (never the portal's database); `ModulesTests`, `ArchitectureTests` and the pure unit tests do not. `src/test/resources/application.properties` only sets `skills.portal.apps-url`; the IdP settings come from `TestInfra`, and the login flow runs against `OidcStub`. Testkit: inject `Api` and `TestUsers` (real sessions, no production bypass); every module needs a two-user isolation test.
+- Frontend (`frontend/`, Node 24): `npm ci` needs `NODE_AUTH_TOKEN` (read:packages) for the widgets package (`docs/dev-notes.md`); `npm run dev` (:5173, proxies `/api` to :8080); `npm run lint`; `npm run typecheck`; `npm test -- --run`; one file `npx vitest run src/App.test.tsx`; `npm run build`. `src/api/schema.d.ts` is generated from the contract (`npm run api:gen`, run automatically by the other scripts) and git-ignored.
 - Contract lint: `cd frontend && npm run api:lint`.
-- Single image: `cd deploy/docker && cp .env.example .env && docker compose up --build` (http://localhost:8080). The Docker build works (verified: image builds, the app answers on :8080).
+- Image: `docker build -f deploy/Dockerfile --secret id=npm_token,env=NODE_AUTH_TOKEN .` (needs `MANAGEMENT_SERVER_PORT=8081` at runtime, set by the Dockerfile). Chart: `deploy/chart`; local checks `deploy/ci/*.sh`.
 
 ## Layout
 
-`api/openapi.yaml` (contract, source of truth for server interfaces and the TS client), `backend/` (package `com.javanix.skill`, modules `api` and `common` open, feature modules like `tree`), `frontend/` (Vite + React), `docs/` (`ROADMAP.md`, `REVIEW_LESSONS.md`, `openspec/`, `design/`), `deploy/docker/`, `.claude/agents/` (architect, backend-dev, frontend-dev, ui-designer, ux-reviewer, code-reviewer). Flow: proposal -> spec delta (+ OpenAPI change) -> tasks -> implementation -> review, under `docs/openspec/`. `ArchitectureTests` enforces the inherited review rules (`docs/REVIEW_LESSONS.md`).
+`api/openapi.yaml` (contract, source of truth for server interfaces and the TS client), `backend/` (package `com.javanix.skill`, modules `api` and `common` open, feature modules like `tree`), `frontend/` (Vite + React), `docs/` (`ROADMAP.md`, `REVIEW_LESSONS.md`, `openspec/`, `design/`), `deploy/` (Dockerfile, chart, ci, local), `.claude/agents/` (architect, backend-dev, frontend-dev, ui-designer, ux-reviewer, code-reviewer). Flow: proposal -> spec delta (+ OpenAPI change) -> tasks -> implementation -> review, under `docs/openspec/`. `ArchitectureTests` enforces the inherited review rules (`docs/REVIEW_LESSONS.md`). Persistence: JPA first (entities, derived queries, JPQL, `@Lock`, `@Modifying`); no native queries or `JdbcClient` in main code, and in tests only to assert a schema constraint.
 
 ## Product
 
@@ -31,22 +32,26 @@ Skill Tree: a personal-development skill tree. Pillars (directions: sport, certi
 ## Stack (decided)
 
 Modular monolith: Spring Modulith modules, OpenAPI-first contract, one image serving the built frontend. Roadmap and phases: `docs/ROADMAP.md`.
-- Backend: Java 25, Spring Boot 4, Gradle Kotlin DSL, Spring Modulith, PostgreSQL + JPA + Flyway. OpenAPI-first: `api/openapi.yaml` is the contract; server interfaces and the TS client are generated.
+- Backend: Java 25, Spring Boot 4.2, Gradle Kotlin DSL, Spring Modulith, PostgreSQL + JPA + Flyway. OpenAPI-first: `api/openapi.yaml` is the contract; server interfaces and the TS client are generated.
 - Frontend: React + TS + Vite, Tailwind, TanStack Query, built to static assets served by the Spring jar (one image).
-- Auth: multi-user, GitHub OAuth only. Every user-owned table has `user_id`, every query is scoped, cross-user access returns 404, each module has an isolation test.
+- Auth: multi-user, through the portal IdP only (OIDC, client `skills`; the IdP does the GitHub hop, this repo has no GitHub code, credential type `oidc`). Every user-owned table has `user_id`, every query is scoped, cross-user access returns 404, each module has an isolation test.
+- Deploy: Helm chart on `portal-lib` (namespace `skills`, release `skills`), image `ghcr.io/davydov-vyacheslav/skills` from `deploy/Dockerfile`, database `skills` on the portal's PostgreSQL cluster. Shell: `@davydov-vyacheslav/widgets` (GitHub Packages). Repository: https://github.com/davydov-vyacheslav/javanix-skills.
 - Offline-first PWA (IndexedDB cache + mutation outbox, idempotent writes with client UUIDs), delivered as a later phase.
 
 ## Other decided conventions
 
-i18n en/ru/uk (the user's locale is fixed at sign-up from Accept-Language and stored per user; before sign-in the device locale applies). Docker Compose is local only; production is one Helm chart on k3s (not built yet). Flyway `V001` is edited in place until the first deploy, append-only after. No emoji in docs and commits.
+i18n en/ru/uk (the user's locale is fixed at sign-up from Accept-Language and stored per user; before sign-in the device locale applies). There is no Docker Compose; the chart is built on `portal-lib` for the portal's k3s (written, never installed). Flyway `V001` is edited in place until the first deploy, append-only after. No emoji in docs and commits.
 
 ## Product rules beyond the graph
 
 - The UI language affects system text only; user-entered data (titles, details) is never translated. Server errors carry a `code`, the client translates it.
 - Items (branches, groups, nodes) have no user-defined order: siblings by creation time, chain nodes by their edges.
 - Only branches (direct children of the root) have a colour; everything below inherits it read-only.
-- A new user gets a sample tree in their sign-up language (`en` default); afterwards its titles are ordinary user data.
+- A new user gets a sample tree, always in English (no i18n for it, titles at most 20 characters); afterwards its titles are ordinary user data.
 - Branch management (create, rename, colour, delete) lives on the tree screen at the root, not in settings.
+
+## Data model (tables)
+`tree_item` (common: id, user_id, created_at, kind, parent_id, title 1..20 characters, version), `tree_node` (nodes only, with user_id: status not null, deadline, details, `started_on`, `closed_on`; the API still exposes `completedOn` and `archivedOn`, derived from `closed_on` and the status), `tree_branch` (branches only, with user_id: colour not null), `tree_edge`. The subtype tables carry `user_id` too, tied to `tree_item` by a composite FK `(item_id, kind, user_id)`, so the database enforces the same owner. A group is a `tree_item` without a `tree_node` row. Every tree mutation first locks the user's root row (`TreeService`, `ItemService.lockTree`).
 
 ## Domain design constraints
 

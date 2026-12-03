@@ -17,15 +17,17 @@ public class Api {
     private final MockMvc mvc;
     private final Cookie session;
     private final boolean csrf;
+    private final String accept;
 
     Api(MockMvc mvc) {
-        this(mvc, null, true);
+        this(mvc, null, true, null);
     }
 
-    private Api(MockMvc mvc, Cookie session, boolean csrf) {
+    private Api(MockMvc mvc, Cookie session, boolean csrf, String accept) {
         this.mvc = mvc;
         this.session = session;
         this.csrf = csrf;
+        this.accept = accept;
     }
 
     public Api as(TestUser user) {
@@ -33,11 +35,16 @@ public class Api {
     }
 
     public Api withCookie(Cookie cookie) {
-        return new Api(mvc, cookie, csrf);
+        return new Api(mvc, cookie, csrf, accept);
     }
 
     public Api noCsrf() {
-        return new Api(mvc, session, false);
+        return new Api(mvc, session, false, accept);
+    }
+
+    /** Sends this {@code Accept} header with every request (none by default). */
+    public Api accepting(String accept) {
+        return new Api(mvc, session, csrf, accept);
     }
 
     /** @param uriVars values for {@code {name}} placeholders of the path, encoded by MockMvc (use for free text) */
@@ -62,6 +69,9 @@ public class Api {
             var request = MockMvcRequestBuilders.request(method, path, uriVars);
             if (json != null) {
                 request.contentType(MediaType.APPLICATION_JSON).content(json);
+            }
+            if (accept != null) {
+                request.header("Accept", accept);
             }
             if (session != null) {
                 request.cookie(session);

@@ -67,12 +67,12 @@ class CurrentUserProviderTests {
         var f = users.two();
         for (var user : List.of(f.a(), f.b())) {
             assertThat(credentials.findByUserId(user.id())).hasSize(1).allMatch(c -> c.getUserId().equals(user.id()))
-                    .first().satisfies(c -> assertThat(c.getData()).containsEntry("login", "gh-" + user.id()));
+                    .first().satisfies(c -> assertThat(c.getData()).containsEntry("login", "user-" + user.id()));
         }
     }
 
     private static void signIn(UUID id) {
         SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
-                new UserPrincipal(id), null, List.of(new SimpleGrantedAuthority("ROLE_USER"))));
+                new UserPrincipal(id, null), null, List.of(new SimpleGrantedAuthority("ROLE_USER"))));
     }
 }

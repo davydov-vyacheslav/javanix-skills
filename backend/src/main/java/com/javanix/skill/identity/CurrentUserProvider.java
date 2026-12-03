@@ -4,7 +4,6 @@ import com.javanix.skill.identity.internal.exception.NotAuthenticatedException;
 import com.javanix.skill.identity.internal.persistence.UserEntity;
 import com.javanix.skill.identity.internal.persistence.UserRepository;
 import com.javanix.skill.identity.security.UserPrincipal;
-import java.util.UUID;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 
@@ -21,14 +20,14 @@ public class CurrentUserProvider {
     /** @throws NotAuthenticatedException when the request carries no authenticated, existing, enabled user */
     public CurrentUser current() {
         var auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth == null || !auth.isAuthenticated() || !(auth.getPrincipal() instanceof UserPrincipal(UUID id))) {
+        if (auth == null || !auth.isAuthenticated() || !(auth.getPrincipal() instanceof UserPrincipal principal)) {
             throw new NotAuthenticatedException();
         }
         // One PK lookup per call: a missing row means the user was deleted while the session lived on, and disabling
         // an account must end its live sessions, not only block new logins.
-        if (users.findById(id).map(UserEntity::isDisabled).orElse(true)) {
+        if (users.findById(principal.id()).map(UserEntity::isDisabled).orElse(true)) {
             throw new NotAuthenticatedException();
         }
-        return new CurrentUser(id);
+        return new CurrentUser(principal.id());
     }
 }

@@ -33,3 +33,9 @@ frontend/playwright-report/
 # Misc
 *.log
 .claude/settings.local.json
+
+# vitest cache created when tests run from frontend/src
+node_modules/
+
+# pulled by `helm dependency build` (Chart.lock pins the digest)
+deploy/chart/charts/*.tgz

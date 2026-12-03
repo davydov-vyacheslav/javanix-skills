@@ -15,6 +15,7 @@ export default defineConfig({
   build: { outDir: 'dist', target: 'es2023' },
   test: {
     environment: 'jsdom',
+    globalSetup: ['./src/test/globalSetup.ts'],
     setupFiles: ['./src/test/setup.ts'],
     css: false,
   },

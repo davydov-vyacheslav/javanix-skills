@@ -8,8 +8,19 @@
   --line: #d4d4dc;
   --accent: #0a5cd6;
   --accent-fg: #ffffff;
+  --surface-2: #e9e9ee;
+  --accent-soft: #dde8f9;
+  --scrim: rgba(0, 0, 0, 0.4);
   --danger: #c0201a;
   --danger-fg: #ffffff;
+  --branch-red: #c62828;
+  --branch-orange: #c2410c;
+  --branch-amber: #a16207;
+  --branch-green: #15803d;
+  --branch-teal: #0f766e;
+  --branch-blue: #1d4ed8;
+  --branch-purple: #7e22ce;
+  --branch-pink: #be185d;
   color-scheme: light dark;
 }
 
@@ -22,8 +33,19 @@
     --line: #38383a;
     --accent: #5aa9ff;
     --accent-fg: #00162e;
+    --surface-2: #2c2c2e;
+    --accent-soft: #25303e;
+    --scrim: rgba(0, 0, 0, 0.6);
     --danger: #ff6b61;
     --danger-fg: #2a0000;
+    --branch-red: #ff8a80;
+    --branch-orange: #fb923c;
+    --branch-amber: #fbbf24;
+    --branch-green: #4ade80;
+    --branch-teal: #2dd4bf;
+    --branch-blue: #60a5fa;
+    --branch-purple: #c084fc;
+    --branch-pink: #f472b6;
   }
 }
 
@@ -37,6 +59,14 @@
   --color-accent-fg: var(--accent-fg);
   --color-danger: var(--danger);
   --color-danger-fg: var(--danger-fg);
+  --color-branch-red: var(--branch-red);
+  --color-branch-orange: var(--branch-orange);
+  --color-branch-amber: var(--branch-amber);
+  --color-branch-green: var(--branch-green);
+  --color-branch-teal: var(--branch-teal);
+  --color-branch-blue: var(--branch-blue);
+  --color-branch-purple: var(--branch-purple);
+  --color-branch-pink: var(--branch-pink);
   --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 }
 
@@ -45,7 +75,16 @@ body {
   color: var(--fg);
   font-family: var(--font-sans);
   font-size: 16px;
+}
+
+/* Screens outside the widgets header (login, errors, the phone frame) pad the safe areas themselves; the shell's header, sidebar and tree region own them from the shell gate up. */
+@utility safe-pad {
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+/* The phone frame is the widgets' bare shell: let it follow the content, the screens size themselves. */
+.pw-shell.pw-shell--bare {
+  min-height: 0;
 }
 
 :focus-visible {

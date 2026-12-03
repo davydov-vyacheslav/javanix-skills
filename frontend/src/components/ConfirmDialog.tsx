@@ -24,7 +24,7 @@ export function ConfirmDialog({ title, body, confirmLabel, cancelLabel, busy, er
   }, [onCancel])
 
   return (
-    <div className="fixed inset-0 z-10 flex items-end justify-center bg-black/50 p-4 sm:items-center">
+    <div className="fixed inset-0 z-30 flex items-end justify-center bg-black/50 p-4 sm:items-center">
       <div
         role="dialog"
         aria-modal="true"

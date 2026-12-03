@@ -2,7 +2,7 @@ package com.javanix.skill.settings.internal.web;
 
 import com.javanix.skill.api.model.UserSettings;
 import com.javanix.skill.identity.AccountExportContributor;
-import com.javanix.skill.settings.internal.SettingsService;
+import com.javanix.skill.settings.SettingsService;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Component;

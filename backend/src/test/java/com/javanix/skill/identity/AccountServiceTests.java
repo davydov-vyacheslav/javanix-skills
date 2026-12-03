@@ -7,6 +7,7 @@ import com.javanix.skill.identity.internal.AccountService;
 import com.javanix.skill.identity.internal.ExternalProfile;
 import com.javanix.skill.identity.internal.exception.AccountDisabledException;
 import com.javanix.skill.identity.internal.persistence.CredentialRepository;
+import com.javanix.skill.settings.internal.UserSettingsRepository;
 import com.javanix.skill.testkit.IntegrationTest;
 import com.javanix.skill.testkit.TestUsers;
 import java.time.Instant;
@@ -16,7 +17,8 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 @IntegrationTest
 class AccountServiceTests {
@@ -26,7 +28,18 @@ class AccountServiceTests {
     @Autowired AccountService accounts;
     @Autowired CredentialRepository credentials;
     @Autowired TestUsers users;
-    @Autowired JdbcClient jdbc;
+    @Autowired UserSettingsRepository settings;
+    @Autowired JdbcTemplate jdbc;
+
+    @Test
+    void databaseRejectsACredentialTypeOtherThanOidc() {
+        var userId = users.createWithoutDefaults().id();
+
+        // raw SQL on purpose: the entity always writes the oidc type, this asserts the schema CHECK
+        assertThatThrownBy(() -> jdbc.update(
+                "INSERT INTO credentials (id, user_id, type, external_id, created_at, updated_at) VALUES (?, ?, 'other', 'x', now(), now())",
+                UUID.randomUUID(), userId)).isInstanceOf(DataIntegrityViolationException.class);
+    }
 
     @Test
     void firstLoginCreatesUserAndCredential() {
@@ -34,7 +47,7 @@ class AccountServiceTests {
         var userId = login(profile(ext, "alice", "Alice", "http://a/1.png"));
 
         assertThat(credentials.findByUserId(userId)).singleElement()
-                .satisfies(c -> assertThat(c.getType() + "|" + c.getExternalId()).isEqualTo("github|" + ext));
+                .satisfies(c -> assertThat(c.getType() + "|" + c.getExternalId()).isEqualTo("oidc|" + ext));
     }
 
     @Test
@@ -43,10 +56,8 @@ class AccountServiceTests {
         var userId = login(profile(ext, "dora", "Dora", null));
         login(profile(ext, "dora", "Dora", null));
 
-        assertThat(jdbc.sql("select count(*) from user_settings where user_id = ?").param(userId)
-                .query(Integer.class).single()).isEqualTo(1);
-        assertThat(jdbc.sql("select timezone from user_settings where user_id = ?").param(userId)
-                .query(String.class).single()).isEqualTo("UTC");
+        // the user id is the primary key, so a second login could only add a row by failing
+        assertThat(settings.findById(userId)).get().satisfies(row -> assertThat(row.getTimezone()).isEqualTo("UTC"));
     }
 
     @Test
@@ -64,7 +75,7 @@ class AccountServiceTests {
     }
 
     @Test
-    void concurrentFirstLoginsOfOneGithubIdCreateOneUser() {
+    void concurrentFirstLoginsOfOneSubCreateOneUser() {
         var ext = newExternalId();
         var pool = Executors.newFixedThreadPool(8);
         try {
@@ -79,7 +90,7 @@ class AccountServiceTests {
                     }).toList();
 
             assertThat(ids).containsOnly(ids.getFirst());
-            assertThat(credentials.findByTypeAndExternalId("github", ext)).isPresent();
+            assertThat(credentials.findByTypeAndExternalId("oidc", ext)).isPresent();
         } finally {
             pool.shutdownNow();
         }
@@ -96,7 +107,7 @@ class AccountServiceTests {
     }
 
     @Test
-    void displayNameIsTheGithubNameElseTheLogin() {
+    void displayNameIsTheIdpNameElseTheLogin() {
         var named = login(profile(newExternalId(), "octo", "Octo Cat", null));
         var unnamed = login(profile(newExternalId(), "ghost", null, null));
 
@@ -114,7 +125,7 @@ class AccountServiceTests {
     }
 
     private String storedLocale(UUID userId) {
-        return jdbc.sql("select locale from user_settings where user_id = ?").param(userId).query(String.class).single();
+        return settings.findById(userId).orElseThrow().getLocale();
     }
 
     private UUID login(ExternalProfile profile) {
@@ -126,7 +137,7 @@ class AccountServiceTests {
     }
 
     private static ExternalProfile profile(String ext, String login, String name, String avatar) {
-        return new ExternalProfile("github", ext, login, name, avatar);
+        return new ExternalProfile(ext, login, name, avatar);
     }
 
     private Instant lastUsed(UUID userId) {

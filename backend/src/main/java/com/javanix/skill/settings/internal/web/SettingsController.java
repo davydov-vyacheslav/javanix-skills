@@ -4,7 +4,7 @@ import com.javanix.skill.api.SettingsApi;
 import com.javanix.skill.api.model.UpdateSettingsRequest;
 import com.javanix.skill.api.model.UserSettings;
 import com.javanix.skill.identity.CurrentUserProvider;
-import com.javanix.skill.settings.internal.SettingsService;
+import com.javanix.skill.settings.SettingsService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
 

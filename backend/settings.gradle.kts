@@ -5,4 +5,4 @@ pluginManagement {
     }
 }
 
-rootProject.name = "skill"
+rootProject.name = "skills"

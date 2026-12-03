@@ -2,6 +2,7 @@ plugins {
     java
     alias(libs.plugins.spring.boot)
     alias(libs.plugins.openapi.generator)
+    alias(libs.plugins.graalvm.native)
 }
 
 group = "com.javanix"
@@ -33,7 +34,8 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-security")
     implementation("org.springframework.boot:spring-boot-starter-security-oauth2-client")
     implementation("org.springframework.boot:spring-boot-starter-session-jdbc")
-    implementation("org.springframework.modulith:spring-modulith-starter-core")
+    // main code only uses the @ApplicationModule annotation; verification (core, ArchUnit) comes with starter-test
+    compileOnly("org.springframework.modulith:spring-modulith-api")
 
     implementation("org.flywaydb:flyway-database-postgresql")
     runtimeOnly("org.postgresql:postgresql")
@@ -60,7 +62,14 @@ springBoot {
 }
 
 tasks.bootJar {
-    archiveFileName = "skill.jar"
+    archiveFileName = "skills.jar"
+    // AOT output rides in the jar; it is used only when the image sets -Dspring.aot.enabled=true
+    classpath(sourceSets["aot"].output)
+}
+
+// @ConditionalOnManagementPort is decided at AOT time: without a port here the management chain and server are compiled out
+tasks.processAot {
+    args("--management.server.port=8081")
 }
 
 tasks.processResources {
@@ -108,3 +117,6 @@ sourceSets.main {
 tasks.compileJava {
     dependsOn(tasks.openApiGenerate)
 }
+
+// the native plugin hooks test AOT processing into `test` and puts its output on the test classpath, where ArchUnit sees generated proxies; tests run on plain classes
+listOf(tasks.processTestAot, tasks.compileAotTestJava, tasks.processAotTestResources).forEach { it { enabled = false } }

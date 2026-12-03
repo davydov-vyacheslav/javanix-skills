@@ -1,7 +1,8 @@
 [versions]
-spring-boot = "4.1.2"
-spring-modulith = "2.1.2"
+spring-boot = "4.2.0"
+spring-modulith = "2.2.0"
 openapi-generator = "7.27.0"
+graalvm-buildtools = "1.1.20"
 
 [libraries]
 spring-modulith-bom = { module = "org.springframework.modulith:spring-modulith-bom", version.ref = "spring-modulith" }
@@ -9,3 +10,5 @@ spring-modulith-bom = { module = "org.springframework.modulith:spring-modulith-b
 [plugins]
 spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }
 openapi-generator = { id = "org.openapi.generator", version.ref = "openapi-generator" }
+# only for Boot's processAot task (AOT without native); nativeCompile is never run
+graalvm-native = { id = "org.graalvm.buildtools.native", version.ref = "graalvm-buildtools" }

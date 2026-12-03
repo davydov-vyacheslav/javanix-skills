@@ -1,24 +1,11 @@
-import { useQueryClient } from '@tanstack/react-query'
-import { api } from '../../api/client'
 import { Avatar } from '../../components/Avatar'
 import { Row, Section, buttonClass } from '../../components/Section'
 import { useT } from '../../i18n'
-import { ME_KEY } from '../identity/queries'
-import { SETTINGS_KEY } from './queries'
+import { useSignOut } from '../identity/queries'
 
 export function AccountSection({ name, avatarUrl }: { name: string; avatarUrl?: string | null }) {
   const t = useT()
-  const qc = useQueryClient()
-
-  async function signOut() {
-    try {
-      await api.POST('/api/v1/auth/logout')
-    } finally {
-      // whatever the answer, the client returns to the signed-out state
-      qc.removeQueries({ queryKey: SETTINGS_KEY })
-      qc.setQueryData(ME_KEY, null)
-    }
-  }
+  const { signOut, failed } = useSignOut()
 
   return (
     <Section title={t('account.title')}>
@@ -27,10 +14,15 @@ export function AccountSection({ name, avatarUrl }: { name: string; avatarUrl?: 
           <Avatar name={name} url={avatarUrl} />
           <span className="truncate font-medium">{name}</span>
         </span>
-        <button type="button" className={buttonClass} onClick={() => void signOut()}>
+        <button type="button" className={buttonClass} onClick={signOut}>
           {t('account.signOut')}
         </button>
       </Row>
+      {failed && (
+        <p role="alert" className="text-danger px-4 py-2">
+          {t('account.signOutFailed')}
+        </p>
+      )}
     </Section>
   )
 }

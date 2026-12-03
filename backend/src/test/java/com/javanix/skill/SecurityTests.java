@@ -1,5 +1,7 @@
 package com.javanix.skill;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import com.javanix.skill.testkit.Api;
 import com.javanix.skill.testkit.IntegrationTest;
 import com.javanix.skill.testkit.TestUsers;
@@ -38,9 +40,10 @@ class SecurityTests {
     @Test
     void logoutInvalidatesSessionAndIsIdempotent() {
         var user = users.create();
-        api.as(user).post("/api/v1/auth/logout").expect(204);
+        api.as(user).post("/api/v1/auth/logout").expect(200);
         api.as(user).get("/api/v1/me").expectProblem(401, null);
-        api.as(user).post("/api/v1/auth/logout").expect(204);
-        api.noCsrf().post("/api/v1/auth/logout").expect(204);
+        // no session, or a session without an IdP login: back to the app
+        assertThat(api.as(user).post("/api/v1/auth/logout").expect(200).<String>json("$.redirectUrl")).isEqualTo("/");
+        assertThat(api.noCsrf().post("/api/v1/auth/logout").expect(200).<String>json("$.redirectUrl")).isEqualTo("/");
     }
 }

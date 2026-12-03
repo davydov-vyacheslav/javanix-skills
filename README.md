@@ -1,16 +1,20 @@
 # Skill Tree
 
-Skill tree for personal development: pillars (sport, certifications, soft skills, projects), branches, groups and nodes with dependencies and statuses. Spring Boot 4 / Java 25 modular monolith + React. Decisions: [docs/ROADMAP.md](docs/ROADMAP.md); domain rules: [CLAUDE.md](CLAUDE.md).
+Skill tree for personal development: pillars (sport, certifications, soft skills, projects), branches, groups and nodes with dependencies and statuses. Spring Boot 4.2 / Java 25 modular monolith + React. Decisions: [docs/ROADMAP.md](docs/ROADMAP.md); domain rules: [CLAUDE.md](CLAUDE.md).
 
-Prerequisites: JDK 25, Node 24 (`frontend/.node-version`), Docker (for Postgres and the integration tests).
+Prerequisites: JDK 25, Node 24 (`frontend/.node-version`), Docker (for the integration tests and the image).
+
+Sign-in is through the portal's identity provider (OIDC); there is no mock or dev login and no GitHub OAuth App of this repository. There is no Docker Compose stack: the local path is the portal's k3d cluster (IdP and Postgres) with the app on the host, described step by step in [docs/dev-notes.md](docs/dev-notes.md) (including the npm token for the widgets package, kept in the macOS Keychain).
 
 Dev loops:
-1. Backend: `docker compose -f deploy/docker/docker-compose.yml up -d postgres`, then `cd backend && ./gradlew bootRun --args=--spring.profiles.active=dev`
-2. Frontend (hot reload on :5173, proxies `/api` to :8080): `cd frontend && npm ci && npm run dev`
-3. Single image: `cd deploy/docker && cp .env.example .env && docker compose up --build`, then http://localhost:8080
-
-GitHub sign-in (there is no mock or dev login): create a GitHub OAuth App at https://github.com/settings/developers with homepage URL `http://localhost:8080` and callback URL `http://localhost:8080/api/v1/auth/github/callback`, then set `SKILL_GITHUB_CLIENT_ID` and `SKILL_GITHUB_CLIENT_SECRET` (in `deploy/docker/.env` for compose, or as environment variables for `bootRun`). The app fails at startup if either is empty. Sign-up is open. Test the login through the app served on http://localhost:8080 (the callback lands on the backend origin); the login starts at `/oauth2/authorization/github`.
+1. Backend: start the portal's local cluster (`infrastructure/local/up.sh` in the portal repo), forward the database with `infrastructure/local/db-forward.sh skills`, load `deploy/local/.env` (copy of `deploy/local/.env.example`) and the printed `SPRING_DATASOURCE_*` exports, then `cd backend && ./gradlew bootRun`. Sign in on http://skills.localhost:8080 (the callback lands on the backend origin).
+2. Frontend (hot reload on :5173, proxies `/api` to :8080; serves only the signed-out page, because the sign-in callback lands on :8080): `cd frontend && npm ci && npm run dev`
+3. Image: `docker build -f deploy/Dockerfile --secret id=npm_token,env=NODE_AUTH_TOKEN .` (the optional install of the chart in k3d is in the dev notes).
 
 Checks: `cd backend && ./gradlew test`; `cd frontend && npm run lint && npm run typecheck && npm test -- --run && npm run build`; `npm run api:lint` in `frontend/`.
 
-Layout: `api/openapi.yaml` (contract), `backend/` (package `com.javanix.skill`), `frontend/`, `docs/` (ROADMAP, openspec, design), `deploy/docker/`.
+Layout: `api/openapi.yaml` (contract), `backend/` (package `com.javanix.skill`), `frontend/`, `docs/` (ROADMAP, openspec, design), `deploy/` (Dockerfile, chart, CI scripts, local files).
+
+## License
+
+GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later), see `LICENSE`.

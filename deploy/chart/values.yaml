@@ -1,0 +1,93 @@
+# Contract: docs/infra-contract.md. Cluster specifics (class, issuer) are values, never templates.
+# Keys read by portal-lib: image, replicaCount, containerPort, strategy, extraPorts, probes, resources, ingress,
+# service, networkPolicy.
+
+image:
+  repository: ghcr.io/davydov-vyacheslav/skills
+  # empty = Chart.appVersion
+  tag: ""
+  pullPolicy: IfNotPresent
+
+# the schema allows at most 1: small node and the Recreate decision (the code itself would tolerate more)
+replicaCount: 1
+
+containerPort: 8080
+
+# one replica on a small node: the old pod stops before the new one starts
+strategy:
+  type: Recreate
+
+# Actuator (health probe groups, prometheus) lives on its own port, container-only: no Service port, never behind
+# the ingress. The env MANAGEMENT_SERVER_PORT is taken from the extraPorts entry named "management".
+extraPorts:
+  - name: management
+    port: 8081
+    internal: true
+
+probes:
+  port: management
+  path: /actuator/health/readiness
+  startup:
+    path: /actuator/health/readiness
+  readiness:
+    path: /actuator/health/readiness
+  liveness:
+    path: /actuator/health/liveness
+
+# Measured (arm64 k3d, 2026-12-03; the scripts and notes were removed): soak median 267 MB, highest 269 MB; request = median
+# rounded up to 32Mi, limit = highest x 1.25 rounded up to 32Mi. To be re-measured on amd64 after the first deploy.
+resources:
+  requests:
+    memory: 288Mi
+    cpu: 100m
+  limits:
+    memory: 352Mi
+
+# Empty: the image's JAVA_TOOL_OPTIONS (the measured flag set, defined once in deploy/Dockerfile) stays in force.
+# When set it REPLACES that env var as a whole, so it must restate every flag: an operator escape hatch (for
+# example a production OOM) that avoids a rebuild.
+javaOpts: ""
+
+database:
+  host: postgres-rw.persistence.svc.cluster.local
+  port: 5432
+  name: skills
+  poolSize: 4
+  # keys: username, password
+  existingSecret: skills-db
+
+auth:
+  idp:
+    # public issuer, as in the ID token; no trailing slash
+    issuer: ""
+    # base for server-side calls when the public URL is not reachable from the pod; empty = issuer
+    internalUrl: ""
+    clientId: skills
+    # key: client-secret
+    existingSecret: skills-oidc
+
+portal:
+  # public URL of the portal apps.json; empty = no app switcher
+  appsUrl: ""
+
+ingress:
+  enabled: true
+  # empty = the cluster default class
+  className: ""
+  host: ""
+  annotations: {}
+  tls:
+    enabled: false
+    secretName: skills-tls
+    # name of a ClusterIssuer; adds the cert-manager annotation
+    clusterIssuer: ""
+
+networkPolicy:
+  enabled: true
+  # namespace of the ingress controller allowed to reach the app
+  ingressControllerNamespaceLabels:
+    kubernetes.io/metadata.name: kube-system
+  # namespace of the monitoring stack allowed to reach the management port; empty = nobody (the environment sets it
+  # when the stack exists, e.g. kubernetes.io/metadata.name: monitoring). No appClientsNamespaceLabels: nothing
+  # calls skills in-cluster.
+  monitoringNamespaceLabels: {}

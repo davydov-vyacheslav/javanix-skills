@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { en } from './en'
 import { ru } from './ru'
 import { uk } from './uk'
-import { compareText, formatDateTime } from './format'
+import { compareText, formatDateTime, formatDay } from './format'
 import { deviceLocale, translate } from './index'
 import { setDevice } from '../test/mockApi'
 
@@ -39,6 +39,11 @@ describe('Intl helpers', () => {
     const date = '2026-11-22T23:30:00Z'
     expect(formatDateTime(date, 'en', 'UTC')).toContain('2026')
     expect(formatDateTime(date, 'ru', 'Asia/Tokyo')).not.toBe(formatDateTime(date, 'en', 'Asia/Tokyo'))
+  })
+
+  it('shows the year of a calendar date only outside the current year', () => {
+    expect(formatDay('2026-06-05', 'en', '2026-11-22')).toBe('Jun 5')
+    expect(formatDay('2025-12-31', 'en', '2026-01-01')).toBe('Dec 31, 2025')
   })
 
   it('sort titles with the locale collator', () => {

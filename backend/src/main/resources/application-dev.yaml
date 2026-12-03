@@ -1,6 +1,0 @@
-# Local compose database only; production gets everything from SPRING_DATASOURCE_* env.
-spring:
-  datasource:
-    url: jdbc:postgresql://localhost:5432/skill
-    username: skill
-    password: skill-local
