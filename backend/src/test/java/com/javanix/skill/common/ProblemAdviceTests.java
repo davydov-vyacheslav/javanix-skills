@@ -4,11 +4,15 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import jakarta.validation.ConstraintViolationException;
+import jakarta.validation.constraints.Min;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -29,6 +33,16 @@ class ProblemAdviceTests {
         String missing() {
             throw new NotFoundException();
         }
+
+        @GetMapping("/constraint")
+        String constraint() {
+            throw new ConstraintViolationException("limit: must be at least 1", Set.of());
+        }
+
+        @GetMapping("/range")
+        String range(@RequestParam @Min(1) int limit) {
+            return "ok " + limit;
+        }
     }
 
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new Throwing()).setControllerAdvice(new ProblemAdvice())
@@ -40,6 +54,20 @@ class ProblemAdviceTests {
                 .andExpect(jsonPath("$.code").value("validation"))
                 .andExpect(jsonPath("$.detail").value("Invalid request."))
                 .andExpect(jsonPath("$.errors[0].field").value("title"));
+    }
+
+    @Test
+    void aConstraintOnAParameterIs400WithoutEchoingTheViolation() throws Exception {
+        mvc.perform(get("/constraint")).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("validation"))
+                .andExpect(jsonPath("$.detail").value("Invalid request."));
+    }
+
+    @Test
+    void aParameterOutOfRangeIs400() throws Exception {
+        mvc.perform(get("/range").param("limit", "0")).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("validation"))
+                .andExpect(jsonPath("$.detail").value("Invalid request."));
     }
 
     @Test

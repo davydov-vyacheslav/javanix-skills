@@ -10,7 +10,9 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import jakarta.validation.ConstraintViolationException;
 
 /**
  * Maps the generic exceptions, and the generated Bean Validation of request bodies, to problem+json. Both kinds of
@@ -43,6 +45,12 @@ class ProblemAdvice {
     // a path or query value that is not what the contract allows (e.g. a value outside an enum); the value is not echoed
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     ProblemDetail badParameter(MethodArgumentTypeMismatchException ex) {
+        return Problems.of(HttpStatus.BAD_REQUEST, "validation", "Invalid request.");
+    }
+
+    // constraints on path and query parameters of the generated interface (ranges, lengths); details are not echoed
+    @ExceptionHandler({ConstraintViolationException.class, HandlerMethodValidationException.class})
+    ProblemDetail invalidParameter(Exception ex) {
         return Problems.of(HttpStatus.BAD_REQUEST, "validation", "Invalid request.");
     }
 
