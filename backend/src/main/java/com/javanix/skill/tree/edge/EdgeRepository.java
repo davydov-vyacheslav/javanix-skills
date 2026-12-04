@@ -11,6 +11,8 @@ public interface EdgeRepository extends JpaRepository<EdgeEntity, EdgeKey> {
 
     List<EdgeEntity> findByUserId(UUID userId);
 
+    long countByUserId(UUID userId);
+
     Optional<EdgeEntity> findByUserIdAndPredecessorIdAndSuccessorId(UUID userId, UUID predecessorId, UUID successorId);
 
     long countByUserIdAndSuccessorId(UUID userId, UUID successorId);

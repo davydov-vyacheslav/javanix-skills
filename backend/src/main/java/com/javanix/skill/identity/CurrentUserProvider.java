@@ -1,9 +1,9 @@
 package com.javanix.skill.identity;
 
-import com.javanix.skill.identity.internal.exception.NotAuthenticatedException;
+import com.javanix.portal.identity.NotAuthenticatedException;
+import com.javanix.portal.identity.UserPrincipal;
 import com.javanix.skill.identity.internal.persistence.UserEntity;
 import com.javanix.skill.identity.internal.persistence.UserRepository;
-import com.javanix.skill.identity.security.UserPrincipal;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 

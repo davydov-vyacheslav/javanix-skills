@@ -9,8 +9,8 @@
 {{- $config := dict
       "spring" (dict "config" (dict "import" "configtree:/secrets/")
                      "datasource" (dict "url" $url "hikari" (dict "maximum-pool-size" .Values.database.poolSize)))
-      "skills" (dict "auth" (dict "idp" $idp)
-                    "portal" (dict "apps-url" .Values.portal.appsUrl))
+      "portal" (dict "auth" (dict "idp" $idp)
+                     "apps-url" .Values.portal.appsUrl)
       "logging" (dict "structured" (dict "format" (dict "console" "ecs"))) }}
 apiVersion: v1
 kind: ConfigMap

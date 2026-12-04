@@ -1,4 +1,4 @@
-import { Avatar } from '../../components/Avatar'
+import { Avatar } from '@davydov-vyacheslav/widgets'
 import { Row, Section, buttonClass } from '../../components/Section'
 import { useT } from '../../i18n'
 import { useSignOut } from '../identity/queries'
@@ -11,7 +11,7 @@ export function AccountSection({ name, avatarUrl }: { name: string; avatarUrl?: 
     <Section title={t('account.title')}>
       <Row>
         <span className="flex min-w-0 items-center gap-3">
-          <Avatar name={name} url={avatarUrl} />
+          <Avatar name={name} url={avatarUrl} letters={2} size={40} />
           <span className="truncate font-medium">{name}</span>
         </span>
         <button type="button" className={buttonClass} onClick={signOut}>

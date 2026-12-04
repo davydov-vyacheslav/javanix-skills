@@ -1,6 +1,8 @@
 package com.javanix.skill.tree.item;
 
-import com.javanix.skill.common.NotFoundException;
+import com.javanix.portal.web.LimitReachedException;
+import com.javanix.portal.web.NotFoundException;
+import com.javanix.skill.common.Limits;
 import com.javanix.skill.tree.common.RuleViolationException;
 import com.javanix.skill.settings.SettingsService;
 import java.time.Clock;
@@ -19,11 +21,13 @@ public class ItemService {
     private final ItemRepository items;
     private final Clock clock;
     private final SettingsService settings;
+    private final Limits limits;
 
-    ItemService(ItemRepository items, Clock clock, SettingsService settings) {
+    ItemService(ItemRepository items, Clock clock, SettingsService settings, Limits limits) {
         this.items = items;
         this.clock = clock;
         this.settings = settings;
+        this.limits = limits;
     }
 
     @Transactional(readOnly = true)
@@ -55,6 +59,7 @@ public class ItemService {
         if (existing != null) {
             return existing;
         }
+        requireRoomForItem(userId);
         var group = items.saveAndFlush(ItemEntity.group(id, userId, group(userId, parentId), title, color, clock.instant()));
         return new CreateResult(view(userId, group), true);
     }
@@ -68,6 +73,7 @@ public class ItemService {
         if (existing != null) {
             return existing;
         }
+        requireRoomForItem(userId);
         var node = items.saveAndFlush(
                 ItemEntity.node(id, userId, group(userId, parentId), title, deadline, details, clock.instant()));
         return new CreateResult(view(userId, node), true);
@@ -88,6 +94,13 @@ public class ItemService {
         var node = node(userId, id);
         node.updateNode(title, deadline, details, startedOn, completedOn, archivedOn, version, settings.today(userId));
         return view(userId, items.saveAndFlush(node));
+    }
+
+    // a repeat of a create that succeeded is answered before this and never counts; called under the tree lock
+    private void requireRoomForItem(UUID userId) {
+        if (items.countByUserId(userId) >= limits.maxItems()) {
+            throw new LimitReachedException();
+        }
     }
 
     // an owned id of the same kind is an idempotent repeat, an owned id of the other kind is a conflict; an id of

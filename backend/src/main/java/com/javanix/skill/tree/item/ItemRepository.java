@@ -17,6 +17,8 @@ public interface ItemRepository extends JpaRepository<ItemEntity, UUID> {
 
     List<ItemEntity> findByUserIdOrderByCreatedAtAscIdAsc(UUID userId);
 
+    long countByUserId(UUID userId);
+
     /** The user's root row, locked: every tree mutation takes it first, so mutations of one user run one at a time. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select i.id from ItemEntity i where i.userId = :userId and i.parentId is null")

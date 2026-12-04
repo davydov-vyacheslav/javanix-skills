@@ -1,8 +1,8 @@
 package com.javanix.skill.identity.internal.web;
 
+import com.javanix.portal.identity.PortalProperties;
 import com.javanix.skill.api.PortalApi;
 import com.javanix.skill.api.model.Portal;
-import com.javanix.skill.identity.security.PortalProperties;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
 

@@ -1,19 +1,7 @@
-import type { ReactNode } from 'react'
+import { Link as WidgetLink, type LinkProps } from '@davydov-vyacheslav/widgets'
 import { navigate } from '../router'
 
-/** In-app link: a real anchor (so it can be opened in a new tab) that navigates without a reload on a plain click. */
-export function Link({ to, className, children }: { to: string; className?: string; children: ReactNode }) {
-  return (
-    <a
-      href={to}
-      className={className}
-      onClick={(event) => {
-        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-        event.preventDefault()
-        navigate(to)
-      }}
-    >
-      {children}
-    </a>
-  )
+/** In-app link of this app: the widgets `Link` wired to the app's router. */
+export function Link(props: Omit<LinkProps, 'onNavigate'>) {
+  return <WidgetLink {...props} onNavigate={navigate} />
 }

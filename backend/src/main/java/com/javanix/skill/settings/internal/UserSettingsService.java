@@ -1,8 +1,8 @@
 package com.javanix.skill.settings.internal;
 
 import com.javanix.skill.api.model.UiLocale;
-import com.javanix.skill.common.InvalidRequestException;
-import com.javanix.skill.common.Violation;
+import com.javanix.portal.web.InvalidRequestException;
+import com.javanix.portal.web.Violation;
 import java.time.Clock;
 import java.time.ZoneId;
 import java.util.List;

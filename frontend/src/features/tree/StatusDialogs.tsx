@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { ApiError, errorKey } from '../../api/problems'
-import { Dialog, FormFooter, fieldClass } from '../../components/Dialog'
+import { Dialog } from '@davydov-vyacheslav/widgets'
+import { FormFooter, fieldClass } from '../../components/formFields'
 import { buttonClass } from '../../components/Section'
 import { useT } from '../../i18n'
 import type { TreeModel } from './model'

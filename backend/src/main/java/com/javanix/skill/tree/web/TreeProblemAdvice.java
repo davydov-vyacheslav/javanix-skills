@@ -1,6 +1,6 @@
 package com.javanix.skill.tree.web;
 
-import com.javanix.skill.common.Problems;
+import com.javanix.portal.web.Problems;
 import com.javanix.skill.tree.common.RuleViolationException;
 import com.javanix.skill.tree.edge.OutsideEdgesException;
 import java.util.Map;

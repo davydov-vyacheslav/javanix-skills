@@ -51,7 +51,7 @@ paths:
       tags: [portal]
       operationId: getPortal
       summary: Get the portal runtime configuration
-      description: The public URL of the portal's `apps.json` for the app switcher, from the deployment setting `skills.portal.apps-url`. `appsUrl` is null when the deployment has no switcher.
+      description: The public URL of the portal's `apps.json` for the app switcher, from the deployment setting `portal.apps-url`. `appsUrl` is null when the deployment has no switcher.
       responses:
         '200':
           description: Portal configuration
@@ -199,6 +199,8 @@ paths:
                 $ref: '#/components/schemas/UserSettings'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '401':
           $ref: '#/components/responses/Unauthorized'
 
@@ -251,6 +253,10 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          $ref: '#/components/responses/LimitReached'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -283,6 +289,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -320,6 +328,10 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          $ref: '#/components/responses/LimitReached'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -353,6 +365,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -386,6 +400,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -423,6 +439,10 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          $ref: '#/components/responses/LimitReached'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -481,6 +501,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -522,6 +544,8 @@ components:
             unauthorized (401, no valid session),
             csrf (403, missing or invalid X-XSRF-TOKEN on a mutating request),
             not_found (404, unknown id or another user's id; cross-user access is never distinguishable from absence),
+            payload_too_large (413, the request body is above the limit),
+            limit_reached (422, a per-user limit of items or edges is reached; repeating a create that succeeded never counts),
             tree rules, all 409: invalid_transition, predecessors_not_done (itemIds = the predecessors not done), has_successors (itemIds = the successors), edge_violates_invariant, would_create_cycle, last_incoming_edge, recursive_required (itemIds), subtree_has_outside_edges (edges), root_not_deletable, invalid_date, version_conflict, id_conflict (the id belongs to an item of the user of the other kind).
         itemIds:
           type: array
@@ -901,6 +925,30 @@ components:
 
     NotFound:
       description: Not found
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+        # also declared as application/json: the server interface of an operation without a success body takes its
+        # `produces` from the error responses, and `Accept: application/json` alone would be refused with 406
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+
+    PayloadTooLarge:
+      description: The request body is larger than the limit (413, code payload_too_large); nothing changed
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+        # also declared as application/json: the server interface of an operation without a success body takes its
+        # `produces` from the error responses, and `Accept: application/json` alone would be refused with 406
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+
+    LimitReached:
+      description: A per-user limit is reached (422, code limit_reached); nothing changed
       content:
         application/problem+json:
           schema:

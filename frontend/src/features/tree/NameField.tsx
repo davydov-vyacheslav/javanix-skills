@@ -1,5 +1,5 @@
 import { useId } from 'react'
-import { fieldClass } from '../../components/Dialog'
+import { fieldClass } from '../../components/formFields'
 import { useT } from '../../i18n'
 
 /**

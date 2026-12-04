@@ -1,6 +1,6 @@
 package com.javanix.skill.tree;
 
-import com.javanix.skill.testkit.Api;
+import com.javanix.portal.testkit.Api;
 import com.javanix.skill.testkit.IntegrationTest;
 import com.javanix.skill.testkit.TestUsers;
 import java.util.UUID;

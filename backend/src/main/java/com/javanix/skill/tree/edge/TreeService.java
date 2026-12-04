@@ -1,6 +1,8 @@
 package com.javanix.skill.tree.edge;
 
-import com.javanix.skill.common.NotFoundException;
+import com.javanix.portal.web.LimitReachedException;
+import com.javanix.portal.web.NotFoundException;
+import com.javanix.skill.common.Limits;
 import com.javanix.skill.settings.SettingsService;
 import com.javanix.skill.tree.common.RuleViolationException;
 import com.javanix.skill.tree.item.CreateResult;
@@ -33,12 +35,22 @@ public class TreeService {
     private final ItemRepository itemRepository;
     private final EdgeRepository edges;
     private final SettingsService settings;
+    private final Limits limits;
 
-    TreeService(ItemService items, ItemRepository itemRepository, EdgeRepository edges, SettingsService settings) {
+    TreeService(ItemService items, ItemRepository itemRepository, EdgeRepository edges, SettingsService settings,
+            Limits limits) {
         this.items = items;
         this.itemRepository = itemRepository;
         this.edges = edges;
         this.settings = settings;
+        this.limits = limits;
+    }
+
+    // called under the tree lock, so the count cannot move between the check and the insert
+    private void requireRoomForEdges(UUID userId, int toAdd) {
+        if (edges.countByUserId(userId) + toAdd > limits.maxEdges()) {
+            throw new LimitReachedException();
+        }
     }
 
     @Transactional(readOnly = true)
@@ -57,8 +69,9 @@ public class TreeService {
             var predecessors = predecessorIds.stream().distinct().map(p -> items.node(userId, p)).toList();
             var node = items.node(userId, id);
             predecessors.forEach(p -> EdgeRules.checkEdge(p, node));
-            (predecessors.isEmpty() ? List.of(parentId) : predecessors.stream().map(ItemEntity::getId).toList())
-                    .forEach(p -> edges.save(new EdgeEntity(userId, p, id)));
+            var from = predecessors.isEmpty() ? List.of(parentId) : predecessors.stream().map(ItemEntity::getId).toList();
+            requireRoomForEdges(userId, from.size());
+            from.forEach(p -> edges.save(new EdgeEntity(userId, p, id)));
         }
         return result;
     }
@@ -76,6 +89,7 @@ public class TreeService {
         if (EdgeRules.reaches(edges.findByUserId(userId), successorId, predecessorId)) {
             throw new RuleViolationException("would_create_cycle", "The edge would close a cycle.");
         }
+        requireRoomForEdges(userId, 1);
         return new Created(edges.save(new EdgeEntity(userId, predecessorId, successorId)), true);
     }
 

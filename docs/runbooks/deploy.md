@@ -106,7 +106,7 @@ kubectl -n skills describe pod -l app.kubernetes.io/instance=skills | tail -30
 kubectl -n skills logs deploy/skills --tail=50
 ```
 
-Typical: `ImagePullBackOff` (package private or tag missing); `CrashLoopBackOff` with a blank-property message for `skills.auth.idp.*` (values or the `skills-oidc` Secret missing); `password authentication failed` or a connection timeout (`skills-db` differs from `pg-skills`, or namespace `skills` lacks `portal.dev/db-access=true`); a pod that runs but cannot sign anyone in with the IdP logs showing a timeout on the token call (namespace lacks `portal.dev/idp-client=true`, or `auth.idp.internalUrl` is wrong); the pod `Running` but not `Ready` (probe path or the management port, contract section 6); an `OOMKilled` restart (memory limit, `docs/footprint.md`).
+Typical: `ImagePullBackOff` (package private or tag missing); `CrashLoopBackOff` with a blank-property message for `portal.auth.idp.*` (values or the `skills-oidc` Secret missing); `password authentication failed` or a connection timeout (`skills-db` differs from `pg-skills`, or namespace `skills` lacks `portal.dev/db-access=true`); a pod that runs but cannot sign anyone in with the IdP logs showing a timeout on the token call (namespace lacks `portal.dev/idp-client=true`, or `auth.idp.internalUrl` is wrong); the pod `Running` but not `Ready` (probe path or the management port, contract section 6); an `OOMKilled` restart (memory limit, `docs/footprint.md`).
 
 ## 5. Post-deploy checks
 

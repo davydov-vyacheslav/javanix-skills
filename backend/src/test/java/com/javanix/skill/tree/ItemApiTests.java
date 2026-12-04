@@ -3,7 +3,7 @@ package com.javanix.skill.tree;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.javanix.skill.testkit.Api;
+import com.javanix.portal.testkit.Api;
 import com.javanix.skill.testkit.IntegrationTest;
 import com.javanix.skill.testkit.TestUsers;
 import com.javanix.skill.testkit.TestUsers.TestUser;

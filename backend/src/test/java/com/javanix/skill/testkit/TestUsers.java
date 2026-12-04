@@ -1,7 +1,9 @@
 package com.javanix.skill.testkit;
 
+import com.javanix.portal.identity.ExternalProfile;
+import com.javanix.portal.identity.UserPrincipal;
+import com.javanix.portal.testkit.Api;
 import com.javanix.skill.identity.UserCreatedEvent;
-import com.javanix.skill.identity.internal.ExternalProfile;
 import com.javanix.skill.identity.internal.persistence.CredentialEntity;
 import com.javanix.skill.identity.internal.persistence.CredentialRepository;
 import com.javanix.skill.identity.internal.persistence.UserEntity;
@@ -10,7 +12,6 @@ import com.javanix.skill.settings.internal.UserSettingsRepository;
 import com.javanix.skill.tree.edge.TreeService;
 import com.javanix.skill.tree.item.ItemEntity;
 import com.javanix.skill.tree.item.ItemRepository;
-import com.javanix.skill.identity.security.UserPrincipal;
 import jakarta.servlet.http.Cookie;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -131,10 +132,11 @@ public class TestUsers {
     public record TwoUsers(TestUser a, TestUser b) {
     }
 
-    public record TestUser(UUID id, String sessionId) {
+    public record TestUser(UUID id, String sessionId) implements Api.SessionCarrier {
 
         /** DefaultCookieSerializer base64-encodes the session id. */
-        Cookie cookie() {
+        @Override
+        public Cookie cookie() {
             return new Cookie("SESSION", Base64.getEncoder().encodeToString(sessionId.getBytes(StandardCharsets.UTF_8)));
         }
     }

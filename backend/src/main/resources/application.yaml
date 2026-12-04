@@ -16,45 +16,23 @@ spring:
     enabled: true
     baseline-on-migrate: false
   session:
-    # tables come from V001
     jdbc:
+      # tables come from V001
       initialize-schema: never
-    timeout: 30d
-  web:
-    resources:
-      add-mappings: false
-  main:
-    banner-mode: off
-  mvc:
-    problemdetails:
-      enabled: true
 
-skills:
-  portal:
-    # public URL of the portal apps.json for the app switcher (SKILLS_PORTAL_APPS_URL); empty = no switcher
-    apps-url: ${SKILLS_PORTAL_APPS_URL:}
+# The platform defaults come from javanix-common-web (probes and Prometheus on the management port, graceful shutdown,
+# forwarded headers, problem details, 30-day session, no banner); the OIDC login, the session cookie and the security headers
+# from javanix-common-identity. What differs here:
+portal:
+  security:
+    # readable without a session
+    public-get: /api/v1/info
+# portal.auth.idp.{issuer,internal-url,client-id,client-secret} are set by the operator (PORTAL_AUTH_IDP_*, the secret also as a
+# configtree file); a blank required one fails startup. portal.apps-url (PORTAL_APPS_URL) is the portal apps.json for the app
+# switcher; absent = no switcher.
 
-# skills.auth.idp.{issuer,internal-url,client-id,client-secret} are set by the operator (SKILLS_AUTH_IDP_*, the secret
-# also as a configtree file); a blank required one fails startup
 server:
-  shutdown: graceful
-  # behind a proxy: lets the session cookie get Secure from X-Forwarded-Proto, plain http on localhost
-  forward-headers-strategy: framework
   tomcat:
     threads:
       max: 20
       min-spare: 2
-
-management:
-  endpoints:
-    web:
-      exposure:
-        include: health,prometheus
-  endpoint:
-    health:
-      probes:
-        enabled: true
-  metrics:
-    tags:
-      application: ${spring.application.name}
-      version: ${build.version:unknown}

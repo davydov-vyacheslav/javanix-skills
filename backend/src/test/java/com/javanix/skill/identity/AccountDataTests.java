@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.javanix.skill.identity.internal.persistence.CredentialRepository;
 import com.javanix.skill.identity.internal.persistence.UserRepository;
 import com.javanix.skill.settings.internal.UserSettingsRepository;
-import com.javanix.skill.testkit.Api;
+import com.javanix.portal.testkit.Api;
 import com.javanix.skill.testkit.IntegrationTest;
 import com.javanix.skill.testkit.TestUsers;
 import java.util.List;

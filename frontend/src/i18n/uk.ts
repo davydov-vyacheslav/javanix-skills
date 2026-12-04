@@ -27,6 +27,9 @@ export const uk: Dict = {
   'errors.invalid_date': 'Ця дата неприпустима для вузла.',
   'errors.version_conflict': 'Елемент змінено деінде. Дані оновлено.',
   'errors.id_conflict': 'Щось пішло не так. Спробуйте ще раз.',
+  'errors.limit_reached':
+    'Досягнуто ліміту елементів або залежностей для вашого облікового запису. Видаліть зайве, щоб додати нове.',
+  'errors.payload_too_large': 'Запит завеликий.',
   'errors.unknown': 'Щось пішло не так. Спробуйте ще раз.',
   'errors.network': 'Немає зв’язку із сервером. Спробуйте ще раз.',
 
@@ -56,6 +59,7 @@ export const uk: Dict = {
   'data.deleteTitle': 'Видалити акаунт?',
   'data.deleteBody': 'Акаунт і всі ваші дані буде видалено назавжди. Це не можна скасувати.',
   'data.deleteConfirm': 'Видалити',
+  'data.exporting': 'Готуємо файл…',
 
   'settings.back': 'Назад до дерева',
   'tree.title': 'Дерево навичок',

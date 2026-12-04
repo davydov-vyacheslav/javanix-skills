@@ -3,10 +3,10 @@ package com.javanix.skill.identity;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.javanix.skill.identity.internal.exception.NotAuthenticatedException;
+import com.javanix.portal.identity.NotAuthenticatedException;
 import com.javanix.skill.identity.internal.persistence.CredentialRepository;
 import com.javanix.skill.identity.internal.persistence.UserRepository;
-import com.javanix.skill.identity.security.UserPrincipal;
+import com.javanix.portal.identity.UserPrincipal;
 import com.javanix.skill.testkit.IntegrationTest;
 import com.javanix.skill.testkit.TestUsers;
 import java.util.List;

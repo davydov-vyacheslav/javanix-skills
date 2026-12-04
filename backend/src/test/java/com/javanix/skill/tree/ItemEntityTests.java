@@ -3,7 +3,7 @@ package com.javanix.skill.tree;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.javanix.skill.common.InvalidRequestException;
+import com.javanix.portal.web.InvalidRequestException;
 import com.javanix.skill.tree.common.RuleViolationException;
 import com.javanix.skill.tree.item.ItemEntity;
 import com.javanix.skill.tree.item.Status;

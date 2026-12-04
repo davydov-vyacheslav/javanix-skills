@@ -2,7 +2,7 @@ package com.javanix.skill;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.javanix.skill.testkit.Api;
+import com.javanix.portal.testkit.Api;
 import com.javanix.skill.testkit.IntegrationTest;
 import com.javanix.skill.testkit.TestUsers;
 import com.zaxxer.hikari.HikariDataSource;
@@ -85,11 +85,30 @@ class PlatformTests {
     @Test
     void contentSecurityPolicyIsOnPagesApiAndNotFound() {
         var user = api.as(users.create());
-        var expected = new String[] {"img-src 'self' data: https://avatars.githubusercontent.com https://auth.example.com",
-                "object-src 'none'", "base-uri 'self'", "frame-ancestors 'none'"};
+        var expected = new String[] {"default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'",
+                "img-src 'self' data: https://avatars.githubusercontent.com https://auth.example.com",
+                "font-src 'self' data:", "connect-src 'self' https://auth.example.com", "object-src 'none'",
+                "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'"};
         for (var response : new Api.Res[] {api.get("/tree/42"), user.get("/api/v1/me"), user.get("/api/v1/nope")}) {
             assertThat(response.header("Content-Security-Policy")).contains(expected);
+            assertThat(response.header("Referrer-Policy")).isEqualTo("no-referrer");
+            assertThat(response.header("X-Content-Type-Options")).isEqualTo("nosniff");
         }
+    }
+
+    @Test
+    void contentSecurityPolicyNamesNoHostBesidesTheAvatarCdnAndTheAppsOrigin() {
+        var csp = api.get("/tree/42").header("Content-Security-Policy");
+        var hosts = java.util.regex.Pattern.compile("https?://[^\\s;]+").matcher(csp).results()
+                .map(java.util.regex.MatchResult::group).distinct().toList();
+        assertThat(hosts).containsExactlyInAnyOrder("https://avatars.githubusercontent.com", "https://auth.example.com");
+    }
+
+    // the SPA loads no worker and no blob: those stay closed (pinmap opens them for MapLibre)
+    @Test
+    void contentSecurityPolicyOpensNoWorkerAndNoBlob() {
+        var csp = api.get("/tree/42").header("Content-Security-Policy");
+        assertThat(csp).doesNotContain("worker-src").doesNotContain("blob:").doesNotContain("'unsafe-eval'");
     }
 
     @ParameterizedTest

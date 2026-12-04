@@ -9,35 +9,18 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.session.SessionRepository;
-import org.springframework.test.context.DynamicPropertyRegistrar;
-import org.springframework.test.web.servlet.MockMvc;
 
+/**
+ * The app's own test fixtures. The identity provider stub, the request DSL and Postgres come from the shared test kit
+ * ({@code @PortalIntegrationTest} imports them).
+ */
 @TestConfiguration(proxyBeanMethods = false)
 public class TestInfra {
-
-    @Bean(destroyMethod = "stop")
-    OidcStub oidcStub() {
-        return new OidcStub();
-    }
-
-    @Bean
-    DynamicPropertyRegistrar idpProperties(OidcStub idp) {
-        return registry -> {
-            registry.add("skills.auth.idp.issuer", idp::issuer);
-            registry.add("skills.auth.idp.client-id", () -> OidcStub.CLIENT_ID);
-            registry.add("skills.auth.idp.client-secret", () -> OidcStub.CLIENT_SECRET);
-        };
-    }
 
     @Bean
     TestUsers testUsers(SessionRepository<?> sessions, UserRepository users,
             CredentialRepository credentials, UserSettingsRepository settings,
             ApplicationEventPublisher events, ItemRepository items, TreeService tree) {
         return new TestUsers(sessions, users, credentials, settings, events, items, tree);
-    }
-
-    @Bean
-    Api api(MockMvc mvc) {
-        return new Api(mvc);
     }
 }

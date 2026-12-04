@@ -2,7 +2,7 @@ package com.javanix.skill;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.javanix.skill.testkit.Api;
+import com.javanix.portal.testkit.Api;
 import com.javanix.skill.testkit.IntegrationTest;
 import com.javanix.skill.testkit.TestUsers;
 import org.junit.jupiter.api.Test;

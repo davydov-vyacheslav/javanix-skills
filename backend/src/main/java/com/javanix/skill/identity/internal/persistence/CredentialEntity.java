@@ -1,6 +1,6 @@
 package com.javanix.skill.identity.internal.persistence;
 
-import com.javanix.skill.identity.internal.ExternalProfile;
+import com.javanix.portal.identity.ExternalProfile;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;

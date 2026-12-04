@@ -61,13 +61,15 @@ Skills is a confidential OIDC client of the IdP (Spring Authorization Server, Gi
 | consent | not required |
 | client secret | stored `{bcrypt}` under key `skills` of the IdP's `auth-server-clients` Secret (production, sealed; locally `{noop}` created by `up.sh`); skills holds the plain value in `skills-oidc` |
 
-URLs the app is given (chart values, rendered into the ConfigMap as `skills.auth.idp.*`; issuer, client id and secret are required at startup, a blank value or a trailing slash fails startup):
+The login, the session and the security headers are not code of this repository: they come from the portal's shared libraries `javanix-common-identity` and `javanix-common-web` (change `shared-libraries`, resolved without credentials from `https://davydov-vyacheslav.github.io/javanix-infrastructure/maven`), which is why the settings below are `portal.*` and not `skills.*` (the environment variables are `PORTAL_AUTH_IDP_ISSUER` and so on). `portal-lib`'s `springAppVolumes` is given the prefix `portal` for the secret file.
+
+URLs the app is given (chart values, rendered into the ConfigMap as `portal.auth.idp.*`, the keys of the shared library `javanix-common-identity`; issuer, client id and secret are required at startup, a blank value or a trailing slash fails startup):
 
 | Value | Property | Meaning |
 |---|---|---|
-| `auth.idp.issuer` | `skills.auth.idp.issuer` | the public issuer, equal to the ID token `iss`; the browser is sent to `<issuer>/oauth2/authorize`, and `<issuer>/connect/logout` is the end-session endpoint |
-| `auth.idp.internalUrl` | `skills.auth.idp.internal-url` | optional; base for the server-side calls (`/oauth2/token`, `/oauth2/jwks`) when the issuer is not reachable from the pod; empty means the issuer |
-| `auth.idp.clientId` | `skills.auth.idp.client-id` | `skills` |
+| `auth.idp.issuer` | `portal.auth.idp.issuer` | the public issuer, equal to the ID token `iss`; the browser is sent to `<issuer>/oauth2/authorize`, and `<issuer>/connect/logout` is the end-session endpoint |
+| `auth.idp.internalUrl` | `portal.auth.idp.internal-url` | optional; base for the server-side calls (`/oauth2/token`, `/oauth2/jwks`) when the issuer is not reachable from the pod; empty means the issuer |
+| `auth.idp.clientId` | `portal.auth.idp.client-id` | `skills` |
 
 There is no OIDC discovery: the app starts while the IdP is down, and an IdP outage blocks sign-in only (a skills session lasts 30 days, rolling). The endpoint paths are the Spring Authorization Server defaults, which the IdP must not override.
 
@@ -87,12 +89,12 @@ Logout is RP-initiated: `POST /api/v1/auth/logout` ends the skills session and r
 | Secret (namespace `skills`) | Keys | Chart value | Mounted as file |
 |---|---|---|---|
 | `skills-db` | `username`, `password` | `database.existingSecret` | `spring.datasource.username`, `spring.datasource.password` |
-| `skills-oidc` | `client-secret` | `auth.idp.existingSecret` | `skills.auth.idp.client-secret` |
+| `skills-oidc` | `client-secret` | `auth.idp.existingSecret` | `portal.auth.idp.client-secret` |
 
 ### 3.3 Rules
 
 - Secrets are mounted as files (`/secrets`, mode 0440, imported with `spring.config.import=configtree:/secrets/`), never env vars, never in values files or the ConfigMap. The chart renders no Secret; the CI values contain no credential. Future key material (a later security phase) arrives the same way, as a file named after the Spring property.
-- Non-secret settings are values rendered into the ConfigMap (`application.yaml`, loaded through `SPRING_CONFIG_ADDITIONAL_LOCATION=file:/config/`): `database.*`, `auth.idp.*` (without the secret), `portal.appsUrl` (`skills.portal.apps-url`), `ingress.host`. Anything that decides a bean at AOT time (endpoint exposure, conditionals) is in the classpath `application.yaml`, never only here.
+- Non-secret settings are values rendered into the ConfigMap (`application.yaml`, loaded through `SPRING_CONFIG_ADDITIONAL_LOCATION=file:/config/`): `database.*`, `auth.idp.*` (without the secret), `portal.appsUrl` (`portal.apps-url`), `ingress.host`. Anything that decides a bean at AOT time (endpoint exposure, conditionals) is in the classpath `application.yaml`, never only here.
 - Production secrets are Sealed Secrets in the portal repo (encrypted with the controller's key, safe in git); locally `up.sh` generates them. Nobody pastes a secret into a runbook, a shell history line, a log or a ConfigMap.
 
 ## 4. `apps.json`
@@ -150,6 +152,12 @@ What the app emits regardless of the port:
 | Build info | `GET /api/v1/info` (unauthenticated) carries version and commit; the UI shows the version at the bottom of Settings |
 
 No `ServiceMonitor` or dashboard is part of this chart (non-goal of the change). Until the platform collects, `kubectl logs`, `kubectl top` and the probes are the observability.
+
+### Response headers, request limits
+
+- Every response carries a `Content-Security-Policy` (`default-src 'self'`; `script-src 'self'`; `style-src 'self' 'unsafe-inline'`; `img-src` with `data:`, the avatar CDN and the origin of `portal.appsUrl`; `font-src 'self' data:`; `connect-src 'self'` and the same origin; `object-src 'none'`; `base-uri 'self'`; `form-action 'self'`; `frame-ancestors 'none'`) and `Referrer-Policy: no-referrer`. The only hosts in it are `https://avatars.githubusercontent.com` and the `apps.json` origin, so the platform's ingress must not add or replace these headers.
+- A request body above `portal.limits.max-body-bytes` (1 MiB, the shared library) is answered 413 before the security chain; per-user limits (`skills.limits.max-items` 1000, `max-edges` 3000, the app's own) answer 422 `limit_reached`. The numbers are application properties (`PORTAL_LIMITS_MAX_BODY_BYTES`, `SKILLS_LIMITS_MAX_ITEMS` and so on), not chart values; a rate limit per client is the ingress's.
+- The session cookie's `Max-Age` is `spring.session.timeout` (30 days from sign-in).
 
 ## 7. Labels, selectors, network
 

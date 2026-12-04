@@ -1,18 +1,18 @@
 package com.javanix.skill.testkit;
 
+import com.javanix.portal.testkit.PortalIntegrationTest;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 
 /**
- * Full-stack test on real Postgres, an OIDC stub and MockMvc. Every class using it shares one cached Spring
- * context, so do not add per-class configuration (properties, extra beans) to it.
+ * Full-stack test on real Postgres, an OIDC stub and MockMvc (the shared {@link PortalIntegrationTest}) plus this app's
+ * fixtures. Every class using it shares one cached Spring context, so do not add per-class configuration (properties,
+ * extra beans) to it.
  *
- * <p>Testkit, reused by every module: inject {@link Api} and {@link TestUsers}.
+ * <p>Testkit, reused by every module: inject {@link com.javanix.portal.testkit.Api} and {@link TestUsers}.
  * <pre>{@code
  * var f = users.two();                                        // users A and B, each with a real session
  * api.as(f.a()).patch("/api/v1/settings", body).expect(200);  // CSRF token is added to non-GET calls
@@ -25,8 +25,7 @@ import org.springframework.context.annotation.Import;
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
-@SpringBootTest
-@AutoConfigureMockMvc
-@Import({TestInfra.class, TestPostgres.class})
+@PortalIntegrationTest
+@Import(TestInfra.class)
 public @interface IntegrationTest {
 }

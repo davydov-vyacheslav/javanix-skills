@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { errorKey } from '../../api/problems'
-import { Dialog, fieldClass } from '../../components/Dialog'
+import { Dialog } from '@davydov-vyacheslav/widgets'
+import { fieldClass } from '../../components/formFields'
 import { buttonClass } from '../../components/Section'
 import { useT } from '../../i18n'
 import { BranchDot } from './BranchDot'

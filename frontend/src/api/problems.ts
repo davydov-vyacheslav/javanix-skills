@@ -19,6 +19,8 @@ const CODES = [
   'invalid_date',
   'version_conflict',
   'id_conflict',
+  'limit_reached',
+  'payload_too_large',
 ] as const
 
 export type ProblemKey = (typeof CODES)[number] | 'unknown'

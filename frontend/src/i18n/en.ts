@@ -25,6 +25,9 @@ export const en = {
   'errors.invalid_date': 'This date is not valid for the node.',
   'errors.version_conflict': 'This item was changed elsewhere. It has been refreshed.',
   'errors.id_conflict': 'Something went wrong. Please try again.',
+  'errors.limit_reached':
+    'You have reached the limit of items or dependencies for your account. Delete some to add more.',
+  'errors.payload_too_large': 'The request is too large.',
   'errors.unknown': 'Something went wrong. Please try again.',
   'errors.network': 'No connection to the server. Please try again.',
 
@@ -54,6 +57,7 @@ export const en = {
   'data.deleteTitle': 'Delete account?',
   'data.deleteBody': 'This permanently deletes your account and all your data. It cannot be undone.',
   'data.deleteConfirm': 'Delete',
+  'data.exporting': 'Preparing…',
 
   'settings.back': 'Back to the tree',
   'tree.title': 'Skill Tree',

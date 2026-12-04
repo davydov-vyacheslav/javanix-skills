@@ -1,7 +1,7 @@
 package com.javanix.skill.tree.edge;
 
-import com.javanix.skill.common.InvalidRequestException;
-import com.javanix.skill.common.Violation;
+import com.javanix.portal.web.InvalidRequestException;
+import com.javanix.portal.web.Violation;
 import com.javanix.skill.tree.common.RuleViolationException;
 import com.javanix.skill.tree.item.ItemEntity;
 import com.javanix.skill.tree.item.Status;

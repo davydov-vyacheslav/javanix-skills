@@ -3,7 +3,7 @@ package com.javanix.skill.tree.edge;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.javanix.skill.common.NotFoundException;
+import com.javanix.portal.web.NotFoundException;
 import com.javanix.skill.tree.common.RuleViolationException;
 import com.javanix.skill.tree.edge.EdgeEntity;
 import com.javanix.skill.tree.edge.EdgeKey;

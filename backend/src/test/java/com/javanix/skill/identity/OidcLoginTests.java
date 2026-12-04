@@ -3,12 +3,12 @@ package com.javanix.skill.identity;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.javanix.skill.identity.internal.persistence.CredentialRepository;
-import com.javanix.skill.testkit.Api;
-import com.javanix.skill.testkit.Api.Res;
+import com.javanix.portal.testkit.Api;
+import com.javanix.portal.testkit.Api.Res;
 import com.javanix.skill.testkit.IntegrationTest;
-import com.javanix.skill.testkit.OidcStub;
+import com.javanix.portal.testkit.OidcStub;
 import com.javanix.skill.testkit.TestUsers;
-import com.javanix.skill.identity.security.UserPrincipal;
+import com.javanix.portal.identity.UserPrincipal;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import jakarta.servlet.http.Cookie;
@@ -310,6 +310,34 @@ class OidcLoginTests {
         assertThat(out.cookie("SESSION").getMaxAge()).isZero();
         api.withCookie(fresh).get("/api/v1/me").expectProblem(401, null);
         assertThat(output.getAll()).doesNotContain(hint);
+    }
+
+    @Test
+    void behindAProxyThatTerminatesHttpsTheCookiesAreSecure() {
+        var https = api.withHeader("X-Forwarded-Proto", "https");
+        var res = https.get("/oauth2/authorization/idp");
+        assertThat(res.raw().getStatus()).isIn(302, 303); // behind a proxy the framework's forwarded-header filter turns a 302 into a 303
+        var location = res.header("Location");
+        var state = UriUtils.decode(UriComponentsBuilder.fromUri(URI.create(location)).build().getQueryParams().getFirst("state"),
+                StandardCharsets.UTF_8);
+        assertThat(res.setCookie("SESSION")).contains("Secure", "HttpOnly", "SameSite=Lax");
+        idp.issueCode("secure-1", location, c -> c.subject(newSub()));
+
+        var done = https.withCookie(res.cookie("SESSION")).get(CALLBACK + "code=secure-1&state=" + state);
+        assertThat(done.raw().getStatus()).isIn(302, 303);
+
+        // Max-Age is the session timeout (spring.session.timeout, 30 days)
+        assertThat(done.setCookie("SESSION")).contains("Secure", "HttpOnly", "SameSite=Lax", "Max-Age=2592000");
+        // (MockMvc does not render SameSite of the CSRF cookie; on a real server it is "Secure; SameSite=Lax", checked by hand)
+        assertThat(https.get("/").setCookie("XSRF-TOKEN")).contains("Secure");
+    }
+
+    @Test
+    void overPlainHttpTheCookiesAreNotSecureSoLocalDevelopmentWorks() {
+        var res = api.get("/oauth2/authorization/idp").expect(302);
+
+        assertThat(res.setCookie("SESSION")).doesNotContain("Secure").contains("HttpOnly");
+        assertThat(api.get("/").setCookie("XSRF-TOKEN")).doesNotContain("Secure");
     }
 
     private Started start() {
