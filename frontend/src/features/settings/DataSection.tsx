@@ -1,4 +1,4 @@
-import { AccountDataSection } from '@davydov-vyacheslav/widgets'
+import { AccountDataSection } from '@javanix-portal/widgets'
 import { useQueryClient } from '@tanstack/react-query'
 import { api } from '../../api/client'
 import { ApiError, errorKey } from '../../api/problems'

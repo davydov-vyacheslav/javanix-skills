@@ -4,13 +4,13 @@ Local setup and manual checks that automated tests cannot do.
 
 ## Access to the widgets package
 
-The frontend depends on `@davydov-vyacheslav/widgets`, published to GitHub Packages (`npm.pkg.github.com`), which asks for a token even for a public package. `npm ci` and `docker build` need one in `NODE_AUTH_TOKEN` (`frontend/.npmrc` reads it). The dependency (widgets 0.1.3) is in `frontend/package.json`, so every install and image build needs the token.
+The frontend depends on `@javanix-portal/widgets`, published to GitHub Packages (`npm.pkg.github.com`), which asks for a token even for a public package. `npm ci` and `docker build` need one in `NODE_AUTH_TOKEN` (`frontend/.npmrc` reads it). The dependency (widgets 0.1.3) is in `frontend/package.json`, so every install and image build needs the token.
 
 1. Create a classic personal access token with the single scope `read:packages` (GitHub, Settings, Developer settings).
 2. Keep it out of plain text files. On macOS put it in the Keychain once and read it when the shell starts:
    - store: `security add-generic-password -a "$USER" -s npm-github-read -w` (it prompts for the token);
    - `~/.zshrc`: `export NODE_AUTH_TOKEN=$(security find-generic-password -a "$USER" -s npm-github-read -w 2>/dev/null)`.
-3. Check: `cd frontend && npm view @davydov-vyacheslav/widgets version`.
+3. Check: `cd frontend && npm view @javanix-portal/widgets version`.
 4. Docker build: `docker build -f deploy/Dockerfile --secret id=npm_token,env=NODE_AUTH_TOKEN .` (the token is a BuildKit secret and reaches no layer).
 5. CI: the package must grant this repository access (the package's settings, Manage Actions access, role Read); then `secrets.GITHUB_TOKEN` is enough and no secret is stored in the repository.
 

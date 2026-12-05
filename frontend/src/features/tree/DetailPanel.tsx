@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { errorKey } from '../../api/problems'
-import { inertOutside } from '@davydov-vyacheslav/widgets'
+import { inertOutside } from '@javanix-portal/widgets'
 import { buttonClass } from '../../components/Section'
 import { useLocale, useT } from '../../i18n'
 import { formatDay } from '../../i18n/format'

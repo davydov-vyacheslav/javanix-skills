@@ -29,7 +29,7 @@ expect_reject "an empty auth.idp.existingSecret" auth.idp.existingSecret=
 expect_reject "an issuer with a trailing slash" auth.idp.issuer=https://idp.example.com/
 expect_reject "an internalUrl with a trailing slash" auth.idp.internalUrl=http://idp.example.com/
 
-# the keys of the shared libraries (javanix-common-identity): the IdP settings are portal.auth.idp.*, the client secret
+# the keys of the shared libraries (com.javanix.portal:identity): the IdP settings are portal.auth.idp.*, the client secret
 # is a mounted file of that name, and nothing of it is an env var or in the ConfigMap
 rendered=$(helm template skills "$chart" -f "$values")
 printf '%s\n' "$rendered" | grep -q 'path: portal.auth.idp.client-secret' || { echo "the client secret is not mounted as the file portal.auth.idp.client-secret" >&2; exit 1; }

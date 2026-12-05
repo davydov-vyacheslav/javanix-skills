@@ -20,9 +20,9 @@ spring:
       # tables come from V001
       initialize-schema: never
 
-# The platform defaults come from javanix-common-web (probes and Prometheus on the management port, graceful shutdown,
+# The platform defaults come from com.javanix.portal:web (probes and Prometheus on the management port, graceful shutdown,
 # forwarded headers, problem details, 30-day session, no banner); the OIDC login, the session cookie and the security headers
-# from javanix-common-identity. What differs here:
+# from com.javanix.portal:identity. What differs here:
 portal:
   security:
     # readable without a session

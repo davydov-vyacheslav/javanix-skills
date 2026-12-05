@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ApiError, errorKey } from '../../api/problems'
-import { Dialog } from '@davydov-vyacheslav/widgets'
+import { Dialog } from '@javanix-portal/widgets'
 import { buttonClass, dangerClass } from '../../components/Section'
 import { useT } from '../../i18n'
 import type { TreeModel } from './model'

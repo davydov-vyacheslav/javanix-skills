@@ -91,7 +91,7 @@ Locked and startable are derived on the client, never stored.
 
 Status: design only, not built. Reference: `docs/design/prototypes/shell-tree.html` (gallery at 390, 844x390, 768, 1024, 1280; flags in its header comment; written but not run in a browser by the author, so every pixel number below is arithmetic from the CSS, to be confirmed with its "map W x H" readout). Supersedes `portal-integration/design.md` 5.3 and 5.4 where they differ: the collapsible rail settles decision C. Login page text still says GitHub above; the fold task D1 rewrites it ("Sign in", no provider).
 
-### What exists in `@davydov-vyacheslav/widgets` today (read from `ui-widgets/src`)
+### What exists in `@javanix-portal/widgets` today (read from `ui-widgets/src`)
 `AppShell` already has `sidebarCollapsible`, `sidebarCollapsed`/`onSidebarCollapsedChange`/`defaultSidebarCollapsed`, a toggle at the sidebar top, and a rail of `--pw-sidebar-rail-w` 3rem that holds only the toggle (items `hidden`). `layout="wide"` forces the sidebar. `NavItem.icon` exists but the rail never shows it. Defects against the owner's rail requirements (to be fixed in the separate ui-widgets change, requirements R1 to R12 below):
 - the rail has `padding-inline: .125rem` and a 1px border, so its content box is 43px and a 44px button overflows by 1px;
 - the sidebar is `align-self: flex-start` with a `max-height`, so its height is its content height, not the region height; the border and surface stop under the last item;

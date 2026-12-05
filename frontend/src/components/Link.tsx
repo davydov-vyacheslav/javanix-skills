@@ -1,4 +1,4 @@
-import { Link as WidgetLink, type LinkProps } from '@davydov-vyacheslav/widgets'
+import { Link as WidgetLink, type LinkProps } from '@javanix-portal/widgets'
 import { navigate } from '../router'
 
 /** In-app link of this app: the widgets `Link` wired to the app's router. */

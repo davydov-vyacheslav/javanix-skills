@@ -1,4 +1,4 @@
-import { createCsrfMiddleware, readCookie } from '@davydov-vyacheslav/widgets'
+import { createCsrfMiddleware, readCookie } from '@javanix-portal/widgets'
 import createClient from 'openapi-fetch'
 import type { paths } from './schema'
 

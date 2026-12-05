@@ -1,4 +1,4 @@
-import { Avatar } from '@davydov-vyacheslav/widgets'
+import { Avatar } from '@javanix-portal/widgets'
 import { Row, Section, buttonClass } from '../../components/Section'
 import { useT } from '../../i18n'
 import { useSignOut } from '../identity/queries'

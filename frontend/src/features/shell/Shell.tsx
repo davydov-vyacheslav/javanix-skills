@@ -1,4 +1,4 @@
-import { AppShell, labelsByLocale, useSidebarCollapsed, type NavItem } from '@davydov-vyacheslav/widgets'
+import { AppShell, labelsByLocale, useSidebarCollapsed, type NavItem } from '@javanix-portal/widgets'
 import type { ReactNode } from 'react'
 import { useSignOut } from '../identity/queries'
 import { useLocale, useT } from '../../i18n'

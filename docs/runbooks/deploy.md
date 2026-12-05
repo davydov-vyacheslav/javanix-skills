@@ -11,7 +11,7 @@ Limits, true everywhere: one node, one app replica, no HA; every deploy, node re
 One pass, in this order. Items 1 to 3 are the portal's prerequisites (section 2) and block item 8.
 
 1. Portal repo: P1 to P5 and P7 done (IdP end-session fix, client `skills`, namespace `skills` with both labels, database `skills` in the `persistence` namespace with Secrets `pg-skills` and `skills-db`, sealed `skills-oidc`, production values, DNS, certificate).
-2. This repo: the widgets package `@davydov-vyacheslav/widgets` grants Actions read access to `javanix-skills` (P6), otherwise `npm ci` fails in CI.
+2. The widgets package `@javanix-portal/widgets` (repository `javanix-portal/ui-widgets`) is public, so any job token reads it; CI passes its own `github.token` as `NODE_AUTH_TOKEN`. No access grant is needed (a private package of the organization could not be granted to this repository anyway).
 3. Before the first push, check that every action SHA pinned in `.github/workflows/ci.yml` exists: `git ls-remote https://github.com/<owner>/<action> <tag>`.
 4. Commit everything, push `main`, wait for the first CI run (`ci.yml`); fix what it shows. Do not tag a red `main`.
 5. Dry run from the portal repo: `scripts/release.sh skills minor -n` (expects `0.0.0 -> 0.1.0`; it refuses a dirty tree or a `main` that differs from `origin/main`).
@@ -49,7 +49,7 @@ kubectl -n skills get secret skills-db skills-oidc
 ```
 
 4. A production values file for the chart (`ingress.host`, `ingress.className`, `ingress.tls.*`, `auth.idp.issuer`, `portal.appsUrl`, optionally `networkPolicy.monitoringNamespaceLabels`), a kubeconfig for the VPS on the machine that installs, DNS A record of the host, certificate issuer (P7). Where the production values file lives is not decided; it holds no secret.
-5. `portal-lib` is published as `oci://ghcr.io/davydov-vyacheslav/charts` (public); otherwise `helm dependency build` cannot fetch it (section 3).
+5. `portal-lib` is published as `oci://ghcr.io/javanix-portal/charts` (repository `shared-helm-charts`) (public); otherwise `helm dependency build` cannot fetch it (section 3).
 6. A first version tag exists and the image package is public:
 
 ```sh

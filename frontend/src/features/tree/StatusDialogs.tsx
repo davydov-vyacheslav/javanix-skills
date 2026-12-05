@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { ApiError, errorKey } from '../../api/problems'
-import { Dialog } from '@davydov-vyacheslav/widgets'
+import { Dialog } from '@javanix-portal/widgets'
 import { FormFooter, fieldClass } from '../../components/formFields'
 import { buttonClass } from '../../components/Section'
 import { useT } from '../../i18n'

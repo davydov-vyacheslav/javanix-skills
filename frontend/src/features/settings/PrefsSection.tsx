@@ -1,5 +1,5 @@
 import { errorKey } from '../../api/problems'
-import { SelectRow } from '@davydov-vyacheslav/widgets'
+import { SelectRow } from '@javanix-portal/widgets'
 import { Row, Section, buttonClass } from '../../components/Section'
 import { LANGUAGE_NAMES, LOCALES, useT, type Locale } from '../../i18n'
 import { useUpdateSettings, type UserSettings } from './queries'

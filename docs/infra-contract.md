@@ -61,9 +61,9 @@ Skills is a confidential OIDC client of the IdP (Spring Authorization Server, Gi
 | consent | not required |
 | client secret | stored `{bcrypt}` under key `skills` of the IdP's `auth-server-clients` Secret (production, sealed; locally `{noop}` created by `up.sh`); skills holds the plain value in `skills-oidc` |
 
-The login, the session and the security headers are not code of this repository: they come from the portal's shared libraries `javanix-common-identity` and `javanix-common-web` (change `shared-libraries`, resolved without credentials from `https://davydov-vyacheslav.github.io/javanix-infrastructure/maven`), which is why the settings below are `portal.*` and not `skills.*` (the environment variables are `PORTAL_AUTH_IDP_ISSUER` and so on). `portal-lib`'s `springAppVolumes` is given the prefix `portal` for the secret file.
+The login, the session and the security headers are not code of this repository: they come from the portal's shared libraries `com.javanix.portal:identity` and `com.javanix.portal:web` (change `shared-libraries`, resolved without credentials from `https://javanix-portal.github.io/shared-java-libs/maven`), which is why the settings below are `portal.*` and not `skills.*` (the environment variables are `PORTAL_AUTH_IDP_ISSUER` and so on). `portal-lib`'s `springAppVolumes` is given the prefix `portal` for the secret file.
 
-URLs the app is given (chart values, rendered into the ConfigMap as `portal.auth.idp.*`, the keys of the shared library `javanix-common-identity`; issuer, client id and secret are required at startup, a blank value or a trailing slash fails startup):
+URLs the app is given (chart values, rendered into the ConfigMap as `portal.auth.idp.*`, the keys of the shared library `com.javanix.portal:identity`; issuer, client id and secret are required at startup, a blank value or a trailing slash fails startup):
 
 | Value | Property | Meaning |
 |---|---|---|

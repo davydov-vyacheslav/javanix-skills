@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { errorKey } from '../../api/problems'
-import { Dialog } from '@davydov-vyacheslav/widgets'
+import { Dialog } from '@javanix-portal/widgets'
 import { fieldClass } from '../../components/formFields'
 import { buttonClass } from '../../components/Section'
 import { useT } from '../../i18n'
