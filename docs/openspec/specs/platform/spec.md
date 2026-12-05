@@ -91,7 +91,7 @@ Verified by backend tests.
 - THEN `img-src` contains `https://auth.example.com`
 
 ### Requirement: Local development against the real IdP
-Local runs SHALL use the real portal IdP and the portal's CNPG database (the k3d environment of `infrastructure/local/up.sh`, the database reached from a host `bootRun` through the portal's `db-forward.sh skills`): there SHALL be no dev login, mock user or authentication switch, and the repository SHALL contain no docker compose files and no standalone Postgres for local runs. Automated tests SHALL keep using Testcontainers with real Postgres and never the portal's database. `docs/dev-notes.md` SHALL document the one supported path, including the reset after an edit of `V001` and that rwx and skills share the cookie names `SESSION` and `XSRF-TOKEN` on `localhost`.
+Local runs SHALL use the real portal IdP and the portal's CNPG database (the k3d environment of `infrastructure/scripts/local/up.sh`, the database reached from a host `bootRun` through the portal's `db-forward.sh skills`): there SHALL be no dev login, mock user or authentication switch, and the repository SHALL contain no docker compose files and no standalone Postgres for local runs. Automated tests SHALL keep using Testcontainers with real Postgres and never the portal's database. `docs/dev-notes.md` SHALL document the one supported path, including the reset after an edit of `V001` and that rwx and skills share the cookie names `SESSION` and `XSRF-TOKEN` on `localhost`.
 
 Not verified: the k3d path itself (it needs P2 to P5; steps in `docs/dev-notes.md`). The compose files and the `dev` profile are deleted and the Testcontainers tests are unchanged.
 

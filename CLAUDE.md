@@ -9,7 +9,7 @@ Phases 0, 1 and 2 are done (see `docs/ROADMAP.md`; specs in `docs/openspec/specs
 ## Commands
 
 - Backend (`backend/`, Gradle wrapper, JDK 25): `./gradlew test`; one class `./gradlew test --tests '*ModulesTests'`; one method `./gradlew test --tests 'com.javanix.skill.ArchitectureTests.noStandardStreams'`. `compileJava` first generates server interfaces from `api/openapi.yaml` into `build/generated/openapi`.
-- Run: `./gradlew bootRun` against the portal's k3d environment (IdP and database; steps in `docs/dev-notes.md`: `infrastructure/local/up.sh`, `db-forward.sh skills`, `deploy/local/.env`, the printed `SPRING_DATASOURCE_*` exports). There is no compose stack and no mock login. This path needs the portal prerequisites P2 to P5 and has not been run end to end.
+- Run: `./gradlew bootRun` against the portal's k3d environment (IdP and database; steps in `docs/dev-notes.md`: `infrastructure/scripts/local/up.sh`, `db-forward.sh skills`, `deploy/local/.env`, the printed `SPRING_DATASOURCE_*` exports). There is no compose stack and no mock login. This path needs the portal prerequisites P2 to P5 and has not been run end to end.
 - Tests that use `@IntegrationTest` start Postgres via Testcontainers and need Docker (never the portal's database); `ModulesTests`, `ArchitectureTests` and the pure unit tests do not. `src/test/resources/application.properties` only sets `portal.apps-url`; the IdP settings come from the shared test kit (`PortalTestInfra`), and the login flow runs against its `OidcStub`. Testkit (`com.javanix.portal:testkit`, plus this app's `TestInfra` and `TestUsers`): inject `Api` and `TestUsers` (real sessions, no production bypass); every module needs a two-user isolation test.
 - Frontend (`frontend/`, Node 24): `npm ci` needs `NODE_AUTH_TOKEN` (read:packages) for the widgets package (`docs/dev-notes.md`); `npm run dev` (:5173, proxies `/api` to :8080); `npm run lint`; `npm run typecheck`; `npm test -- --run`; one file `npx vitest run src/App.test.tsx`; `npm run build`. `src/api/schema.d.ts` is generated from the contract (`npm run api:gen`, run automatically by the other scripts) and git-ignored.
 - Contract lint: `cd frontend && npm run api:lint`.
@@ -24,7 +24,7 @@ Phases 0, 1 and 2 are done (see `docs/ROADMAP.md`; specs in `docs/openspec/specs
 Skill Tree: a personal-development skill tree. Pillars (directions: sport, certifications, soft skills, projects) are columns; branches grow from them; leaf nodes are things to do.
 
 - Node kinds: **group/branch** (no status, only structure) and **node** (completable unit).
-- Node status chain: `not_started` -> `active` -> (`archived` | `done`). `active` is allowed only when all predecessors are `done`.
+- Node status chain: `not_started` -> `active` -> (`archived` | `done`); a terminal node (`done` or `archived`) can go back to `active` (reopen) while none of its successors has started. `active` is allowed only when all predecessors are `done`.
 - A node may have a deadline and free-form details; the dates it became active, done or archived are stored.
 - Example: Sport -> Aikido (sequential 1-4 dan), Running (sequential 5-10-21-42 km, each with an optional deadline or completion date).
 - Dependencies: sequential chains inside a branch plus links between branches.
@@ -73,7 +73,8 @@ Status transitions
 - `not_started -> active`: explicit user action, allowed only if all predecessors are `done`. Never computed.
 - `active -> done`: allowed (predecessors are `done` by the invariant).
 - `active -> archived`: the only way into the archive (not from `not_started`). Rejected while the node has successors; the user is told to either delete the successors or rewire their edges manually. No automatic edge deletion.
-- No reopening: `done` and `archived` are terminal.
+- Reopen: `done -> active` and `archived -> active`, allowed only while every successor is `not_started` (started successors are reported; an archived node has none, so it is always reopenable). `started_on` is kept, `closed_on` is cleared. This is the only way out of a terminal status; there is no other transition out of `done` or `archived`.
+- A terminal node (`done`, `archived`) is frozen: its dates (deadline, started, closed) do not change (409 `terminal_node_frozen`). Title, details and predecessors (edges, under the edge rules) stay editable. To correct dates: reopen, edit, close again.
 
 Edge changes
 - Creating an edge that violates the invariant is rejected (e.g. an unfinished predecessor cannot be added to an `active` node). `done -> done` edges are allowed (history correction).

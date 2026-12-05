@@ -1,4 +1,4 @@
-# Local k3d install of the chart (infrastructure/local/up.sh creates the cluster, namespace skills and the Secrets).
+# Local k3d install of the chart (infrastructure/scripts/local/up.sh creates the cluster, namespace skills and the Secrets).
 #   docker build -f deploy/Dockerfile -t localhost:5001/skills:dev .  &&  docker push localhost:5001/skills:dev
 #   helm upgrade --install skills deploy/chart -n skills -f deploy/local/values-local.yaml --wait
 # Browser: http://skills.localhost:9000 (Traefik on the k3d load balancer).
