@@ -162,21 +162,16 @@ export function EditDialog({ item, onDone, onClose }: EditProps) {
         <NameField value={title} onChange={setTitle} invalid={error !== null} />
         {isNode && (
           <>
-            <label className="mt-3 block">
-              {t('tree.field.deadline')}
-              <input
-                type="date"
-                value={deadline}
-                disabled={closed}
-                aria-describedby={closed ? 'deadline-closed' : undefined}
-                onChange={(e) => setDeadline(e.target.value)}
-                className={fieldClass}
-              />
-            </label>
-            {closed && (
-              <p id="deadline-closed" className="text-muted mt-1 text-sm">
-                {t('tree.deadlineClosed')}
-              </p>
+            {!closed && (
+              <label className="mt-3 block">
+                {t('tree.field.deadline')}
+                <input
+                  type="date"
+                  value={deadline}
+                  onChange={(e) => setDeadline(e.target.value)}
+                  className={fieldClass}
+                />
+              </label>
             )}
             <label className="mt-3 block">
               {t('tree.details')}

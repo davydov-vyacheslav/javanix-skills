@@ -123,7 +123,6 @@ export const en = {
   'tree.edit.title': 'Edit {title}',
   'tree.field.title': 'Title',
   'tree.field.deadline': 'Deadline',
-  'tree.deadlineClosed': 'The deadline of a finished task cannot change.',
   'tree.save': 'Save',
   'tree.create': 'Create',
   'tree.addNode': 'Add task',

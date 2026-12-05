@@ -125,7 +125,6 @@ export const ru: Dict = {
   'tree.edit.title': 'Изменить: {title}',
   'tree.field.title': 'Название',
   'tree.field.deadline': 'Срок',
-  'tree.deadlineClosed': 'Срок завершённой задачи нельзя менять.',
   'tree.save': 'Сохранить',
   'tree.create': 'Создать',
   'tree.addNode': 'Добавить задачу',

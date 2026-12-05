@@ -101,11 +101,11 @@ describe('create and edit', () => {
     expect((await patch()).status).toBe(200)
   })
 
-  it('does not let the deadline of a finished task change', async () => {
+  it('does not show the deadline field for a finished task', async () => {
     const { panel } = await openNode('5 km')
     click(panel, 'Edit')
     const form = await dialog()
-    expect((within(form).getByLabelText('Deadline') as HTMLInputElement).disabled).toBe(true)
+    expect(within(form).queryByLabelText('Deadline')).toBeNull()
   })
 
   it('edits the title of a group', async () => {
