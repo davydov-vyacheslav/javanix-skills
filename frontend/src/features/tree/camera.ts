@@ -18,7 +18,7 @@ interface Point {
 export const ZOOM_MIN = 0.12
 export const ZOOM_MAX = 3
 const FIT_MAX = 1.6
-/** Room kept free at the top of the map for the branch chips, and at the other sides. */
+/** Room kept free at the top of the map for the list toggle and the breadcrumbs, and at the other sides. */
 export const TOP = 64
 export const EDGE = 8
 /** The bottom sheet is as tall as its content, at most this share of the viewport height. */
@@ -40,6 +40,7 @@ export const sheetCover = (viewportHeight: number) => viewportHeight * SHEET_MAX
 
 /** A world rectangle plus the screen pixels that stay the same at any zoom (pills, labels, rings) around it. */
 interface Extent {
+  id: string
   x0: number
   y0: number
   x1: number
@@ -50,7 +51,8 @@ interface Extent {
   bottom: number
 }
 
-const spot = (x: number, y: number, left: number, top = left, right = left, bottom = top): Extent => ({
+const spot = (id: string, x: number, y: number, left: number, top = left, right = left, bottom = top): Extent => ({
+  id,
   x0: x,
   y0: y,
   x1: x,
@@ -63,10 +65,11 @@ const spot = (x: number, y: number, left: number, top = left, right = left, bott
 
 /** Everything the map draws, with its on-screen overhang: the label of a node is as wide as its text, whatever the zoom. */
 function extents(layout: RadialLayout): Extent[] {
-  const pill = (p: { x: number; y: number; width: number }) => spot(p.x, p.y, p.width / 2 + 4, 13)
+  const pill = (id: string, p: { x: number; y: number; width: number }) => spot(id, p.x, p.y, p.width / 2 + 4, 13)
   return [
-    ...(layout.root ? [spot(layout.root.x, layout.root.y, ROOT_RING + 8)] : []),
+    ...(layout.root ? [spot(layout.root.item.id, layout.root.x, layout.root.y, ROOT_RING + 8)] : []),
     ...layout.frames.map((f) => ({
+      id: f.item.id,
       x0: f.rect.x,
       y0: f.rect.y,
       x1: f.rect.x + f.rect.width,
@@ -76,12 +79,20 @@ function extents(layout: RadialLayout): Extent[] {
       right: 1,
       bottom: 1,
     })),
-    ...layout.frames.map((f) => pill(f.caption)),
-    ...layout.branches.map(pill),
+    ...layout.frames.map((f) => pill(f.item.id, f.caption)),
+    ...layout.branches.map((b) => pill(b.item.id, b)),
     ...layout.nodes.map((n) => {
       const ring = (n.state === 'active' ? ACTIVE_RING : RING) + 8
       const w = Math.max(...n.lines.map((l) => l.length)) * CHAR_W + 6
-      return spot(n.x, n.y, Math.max(ring, w / 2), ring, Math.max(ring, w / 2), ring + 3 + n.lines.length * LINE_H + 2)
+      return spot(
+        n.item.id,
+        n.x,
+        n.y,
+        Math.max(ring, w / 2),
+        ring,
+        Math.max(ring, w / 2),
+        ring + 3 + n.lines.length * LINE_H + 2,
+      )
     }),
   ]
 }
@@ -101,9 +112,12 @@ function screenBox(list: Extent[], k: number) {
   return { x0, y0, x1, y1 }
 }
 
-/** The camera that shows the whole layout, pills and labels included, at the largest zoom that fits, centred in the map. */
-export function fitCam(layout: RadialLayout, size: Size): Cam {
-  const list = extents(layout)
+/**
+ * The camera that shows the whole layout, pills and labels included, at the largest zoom that fits, centred in the
+ * map. With `only` (item ids) it fits just those items, such as a branch and everything below it.
+ */
+export function fitCam(layout: RadialLayout, size: Size, only?: ReadonlySet<string>): Cam {
+  const list = extents(layout).filter((e) => !only || only.has(e.id))
   if (list.length === 0) return { x: 0, y: 0, k: 1 }
   const aw = size.w - 2 * EDGE
   const ah = size.h - TOP - EDGE

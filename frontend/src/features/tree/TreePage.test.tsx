@@ -14,7 +14,6 @@ beforeAll(() => {
 afterEach(() => Object.defineProperty(window, 'innerWidth', { value: 1024, configurable: true }))
 
 const mapItem = (name: RegExp | string) => screen.findByRole('button', { name })
-const chip = (name: string) => screen.getByRole('button', { name })
 const zoom = () => Number(document.querySelector('[data-zoom]')!.getAttribute('data-zoom'))
 const key = (element: Element, k: string) => fireEvent.keyDown(element, { key: k })
 const focused = () => document.activeElement?.getAttribute('aria-label')
@@ -155,91 +154,14 @@ describe('camera', () => {
     expect(window.location.search).toBe('')
   })
 
-  it('opens a deep link with all branches, the node selected and the map centred on it', async () => {
+  it('opens a deep link with the node selected and the map centred on it', async () => {
     await openTree({}, `/?node=${idOf('B1')}`)
     const panel = await screen.findByRole('complementary', { name: 'B1' })
     expect(panel).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'All' }).getAttribute('aria-pressed')).toBe('true')
     expect(screen.getByRole('button', { name: /^10 km\./ })).toBeTruthy()
     expect(screen.getByRole('button', { name: /^B1\./ }).getAttribute('aria-current')).toBe('true')
     const move = document.querySelector<SVGGElement>('[data-zoom]')!.style.transform
     expect(move).toMatch(/translate\(/)
-  })
-})
-
-describe('branch chips', () => {
-  it('filter to one branch, keep focus on the chip, and restore with the chip or All', async () => {
-    await openTree()
-    expect(chip('All').getAttribute('aria-pressed')).toBe('true')
-    const sport = chip('Sport')
-    sport.focus()
-    fireEvent.click(sport)
-    expect(sport.getAttribute('aria-pressed')).toBe('true')
-    expect(chip('All').getAttribute('aria-pressed')).toBe('false')
-    expect(screen.getByRole('button', { name: /^10 km\./ })).toBeTruthy()
-    expect(screen.queryByRole('button', { name: /^B1\./ })).toBeNull()
-    expect(screen.queryByRole('button', { name: /^Soft skills, branch/ })).toBeNull()
-    // the cross link 10 km -> B1 touches a hidden branch
-    expect(document.querySelectorAll('svg[role=group] path[marker-end]')).toHaveLength(1)
-    expect(document.activeElement).toBe(sport)
-    fireEvent.click(sport)
-    expect(await mapItem(/^B1\./)).toBeTruthy()
-    expect(document.querySelectorAll('svg[role=group] path[marker-end]')).toHaveLength(2)
-    fireEvent.click(chip('Soft skills'))
-    expect(screen.queryByRole('button', { name: /^10 km\./ })).toBeNull()
-    fireEvent.click(chip('All'))
-    expect(await mapItem(/^10 km\./)).toBeTruthy()
-  })
-
-  it('close the panel of an item in a branch that gets hidden, and keep the root panel', async () => {
-    await openTree({}, `/?node=${idOf('B1')}`)
-    await screen.findByRole('complementary', { name: 'B1' })
-    fireEvent.click(chip('Sport'))
-    await waitFor(() => expect(screen.queryByRole('complementary')).toBeNull())
-    expect(window.location.search).toBe('')
-    fireEvent.click(screen.getByRole('button', { name: 'Root' }))
-    await screen.findByRole('complementary', { name: 'Root' })
-    fireEvent.click(chip('Soft skills'))
-    expect(screen.getByRole('complementary', { name: 'Root' })).toBeTruthy()
-  })
-
-  it('re-fits on a chip press with an item selected, and keeps the tab stop that survives the filter', async () => {
-    await openTree({}, `/?node=${idOf('10 km')}`)
-    await screen.findByRole('complementary', { name: '10 km' })
-    const km10 = await mapItem(/^10 km\./)
-    km10.focus()
-    fireEvent.click(chip('Sport'))
-    // the selected item stays open and the view is the fit of the branch, not the deep-link zoom
-    expect(screen.getByRole('complementary', { name: '10 km' })).toBeTruthy()
-    const view = () => document.querySelector<SVGGElement>('[data-zoom]')!.style.transform
-    const afterChip = view()
-    fireEvent.click(screen.getByRole('button', { name: 'Fit to screen' }))
-    expect(view()).toBe(afterChip)
-    const stop = screen.getAllByRole('button').find((b) => b.hasAttribute('data-item-id') && b.tabIndex === 0)
-    expect(stop?.getAttribute('aria-label')).toMatch(/^10 km\./)
-  })
-
-  it('shows all branches again when the panel jumps to an item of a hidden branch', async () => {
-    await openTree({}, `/?node=${idOf('10 km')}`)
-    const panel = await screen.findByRole('complementary', { name: '10 km' })
-    fireEvent.click(chip('Sport'))
-    fireEvent.click(within(panel).getByRole('button', { name: /^B1/ }))
-    expect(await screen.findByRole('complementary', { name: 'B1' })).toBeTruthy()
-    expect(chip('All').getAttribute('aria-pressed')).toBe('true')
-    expect(screen.getByRole('status').textContent).toBe('Showing all branches')
-    expect(window.location.search).toBe(`?node=${idOf('B1')}`)
-    expect(await mapItem(/^B1\./)).toBeTruthy()
-  })
-
-  it('announce the filter in the status region, again when the sentence repeats', async () => {
-    await openTree()
-    fireEvent.click(chip('Sport'))
-    expect(screen.getByRole('status').textContent).toBe('Showing only Sport')
-    fireEvent.click(chip('All'))
-    expect(screen.getByRole('status').textContent).toBe('Showing all branches')
-    fireEvent.click(chip('All'))
-    expect(screen.getByRole('status').textContent).toBe('')
-    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Showing all branches'))
   })
 })
 
@@ -417,20 +339,21 @@ describe('detail panel', () => {
     expect(await screen.findByRole('complementary', { name: 'B1' })).toBeTruthy()
   })
 
-  it('shows a group with its colour and counts, a branch included', async () => {
+  it('shows a branch with what it contains, one level down, and no colour', async () => {
     await openTree({}, `/?group=${idOf('Sport')}`)
     const panel = await screen.findByRole('complementary', { name: 'Sport' })
-    expect(within(panel).getByText('Branch')).toBeTruthy()
-    expect(within(panel).getByText('Teal')).toBeTruthy()
-    expect(within(panel).getByText('Tasks: 2. Groups: 1.')).toBeTruthy()
+    expect(within(panel).getByRole('img', { name: 'Branch' })).toBeTruthy()
+    const list = within(panel).getByText('Contains').parentElement!
+    expect(within(list).getAllByRole('listitem')).toHaveLength(1)
+    expect(within(list).getByRole('button', { name: 'Running' })).toBeTruthy()
+    expect(within(panel).queryByText('Teal')).toBeNull()
   })
 
-  it('shows the root with Add branch and neither edit, colour nor delete', async () => {
+  it('shows the root with Add branch and neither edit nor delete', async () => {
     await openTree({}, `/?group=${idOf('Root')}`)
     const panel = await screen.findByRole('complementary', { name: 'Root' })
     expect(within(panel).getByRole('button', { name: 'Add branch' })).toBeTruthy()
-    for (const name of ['Edit', 'Rename', 'Delete…', 'Change colour', 'Add task'])
-      expect(within(panel).queryByRole('button', { name })).toBeNull()
+    for (const name of ['Edit', 'Delete…', 'Add task']) expect(within(panel).queryByRole('button', { name })).toBeNull()
     fireEvent.click(within(panel).getByRole('button', { name: 'Add branch' }))
     expect(await screen.findByRole('dialog', { name: 'Add branch' })).toBeTruthy()
   })

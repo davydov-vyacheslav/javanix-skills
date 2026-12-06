@@ -17,6 +17,8 @@ const CODES = [
   'subtree_has_outside_edges',
   'root_not_deletable',
   'invalid_date',
+  'reopen_blocked_by_successors',
+  'terminal_node_frozen',
   'version_conflict',
   'id_conflict',
   'limit_reached',

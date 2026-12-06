@@ -151,7 +151,7 @@ describe('manage a branch', () => {
 
   it('renames', async () => {
     const { api, panel } = await openBranch('Sport')
-    click(panel, 'Rename')
+    click(panel, 'Edit')
     const form = await dialog('Edit Sport')
     fireEvent.change(within(form).getByLabelText('Title'), { target: { value: 'Fitness' } })
     click(form, 'Save')
@@ -159,25 +159,30 @@ describe('manage a branch', () => {
     expect(await screen.findByRole('complementary', { name: 'Fitness' })).toBeTruthy()
   })
 
-  it('recolours the branch and everything below it', async () => {
+  it('recolours the branch and everything below it in the edit form', async () => {
     const { api, panel } = await openBranch('Sport')
-    click(panel, 'Change colour')
-    const form = await dialog('Colour of Sport')
+    click(panel, 'Edit')
+    const form = await dialog('Edit Sport')
     expect(checkedColour(form)).toEqual(['Teal'])
     fireEvent.click(within(form).getByRole('radio', { name: 'Green' }))
     click(form, 'Save')
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     const patch = api.calls.find((c) => c.method === 'PATCH' && c.path.endsWith(idOf('Sport')))!
-    expect(patch.body).toEqual({ color: 'green', version: 0 })
+    expect(patch.body).toEqual({ title: 'Sport', color: 'green', version: 0 })
     expect(api.tree.items.find((i) => i.title === '10 km')!.effectiveColor).toBe('green')
-    expect(await within(await screen.findByRole('complementary', { name: 'Sport' })).findByText('Green')).toBeTruthy()
   })
 
-  it('offers no colour action on a group below a branch', async () => {
+  it('does not show the colour in the view of a branch or a group', async () => {
+    const { panel } = await openBranch('Sport')
+    expect(within(panel).queryByText('Teal')).toBeNull()
+    expect(within(panel).queryByText('Colour')).toBeNull()
+  })
+
+  it('offers no colour in the edit form of a group below a branch', async () => {
     const { panel } = await openBranch('Running')
-    expect(within(panel).queryByRole('button', { name: 'Change colour' })).toBeNull()
-    expect(within(panel).queryByRole('button', { name: 'Rename' })).toBeNull()
-    expect(within(panel).getByRole('button', { name: 'Edit' })).toBeTruthy()
+    click(panel, 'Edit')
+    const form = await dialog('Edit Running')
+    expect(within(form).queryByRole('radiogroup')).toBeNull()
   })
 
   it('deletes a non-empty branch through the delete flow with its item count', async () => {

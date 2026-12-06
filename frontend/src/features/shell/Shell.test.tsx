@@ -6,6 +6,7 @@ import { mockApi, type MockOptions } from '../../test/mockApi'
 
 /** The shell gate is 768 by 480, the expanded sidebar default starts at 1280 wide. */
 function viewport(width: number, height = 800) {
+  Object.defineProperty(window, 'innerWidth', { value: width, configurable: true })
   vi.stubGlobal('matchMedia', (query: string) => ({
     media: query,
     matches: query.includes('80rem') ? width >= 1280 : width >= 768 && height >= 480,
@@ -29,12 +30,36 @@ async function open(path: string, width: number, options: MockOptions = {}, heig
 }
 
 describe('the shell from 768 by 480 up', () => {
-  it('shows the header and a navigation with two entries and marks the current one', async () => {
-    await open('/', 1024)
-    const sidebar = await screen.findByRole('link', { name: 'Skill Tree', current: 'page' })
-    expect(sidebar.getAttribute('href')).toBe('/')
-    expect(screen.getByRole('link', { name: 'Settings' }).getAttribute('href')).toBe('/settings')
+  it('shows the root, the branches and Settings in the navigation, the root first and flat, and no branch column', async () => {
+    await open('/', 1280)
+    const nav = within(await screen.findByRole('navigation', { name: 'Navigation' }))
+    await nav.findByRole('link', { name: 'Sport 1 active, 1 overdue' })
+    expect(nav.getByRole('link', { name: 'Soft skills' })).toBeTruthy()
+    expect(nav.getByRole('link', { name: 'Settings' }).getAttribute('href')).toBe('/settings')
+    expect(nav.queryByRole('link', { name: 'Skill Tree' })).toBeNull()
+    const links = nav.getAllByRole('link')
+    expect(links).toHaveLength(4)
+    expect(links.at(0)?.textContent).toContain('Root')
+    expect(links.at(0)?.getAttribute('href')).toBe('/')
+    // the shell is the branch menu: no second one on the screen
+    expect(screen.queryByRole('navigation', { name: 'Branches' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Branches' })).toBeNull()
     expect(screen.getAllByRole('main')).toHaveLength(1)
+  })
+
+  it('names the branches in the rail without the counts (the widgets rail drops the spoken badge)', async () => {
+    await open('/', 1024)
+    const nav = within(await screen.findByRole('navigation', { name: 'Navigation' }))
+    await nav.findByRole('link', { name: 'Sport' })
+    expect(nav.getAllByRole('link')).toHaveLength(4)
+  })
+
+  it('goes to the whole map from the root entry, also from settings, and marks it current', async () => {
+    await open('/settings', 1024)
+    fireEvent.click(await screen.findByRole('link', { name: 'Root' }))
+    await screen.findByRole('heading', { name: 'Skill Tree' })
+    expect(window.location.pathname).toBe('/')
+    expect(await screen.findByRole('link', { name: 'Root', current: 'page' })).toBeTruthy()
   })
 
   it('navigates without a page load, except for a modified click', async () => {
@@ -50,7 +75,7 @@ describe('the shell from 768 by 480 up', () => {
 
   it('has no phone header and gives the tree a hidden heading and a fixed-height region', async () => {
     await open('/', 1024)
-    await screen.findByRole('link', { name: 'Skill Tree', current: 'page' })
+    await screen.findByRole('link', { name: 'Settings' })
     const heading = await screen.findByRole('heading', { name: 'Skill Tree' })
     expect(heading.className).toContain('sr-only')
     expect(heading.parentElement!.className).toContain('overflow-hidden')
@@ -59,7 +84,7 @@ describe('the shell from 768 by 480 up', () => {
 
   it('offers the app switcher only when the portal gives an apps url', async () => {
     const without = await open('/', 1024)
-    await screen.findByRole('link', { name: 'Skill Tree', current: 'page' })
+    await screen.findByRole('link', { name: 'Settings' })
     expect(without.count('GET', '/api/v1/portal')).toBe(1)
     expect(screen.queryByRole('button', { name: 'Apps' })).toBeNull()
   })
@@ -67,7 +92,7 @@ describe('the shell from 768 by 480 up', () => {
   it('shows the switcher with the configured apps url, a failing apps.json does not break the shell', async () => {
     await open('/', 1024, { appsUrl: 'https://portal.example/apps.json' })
     expect(await screen.findByRole('button', { name: 'Apps' })).toBeTruthy()
-    expect(screen.getByRole('link', { name: 'Skill Tree', current: 'page' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Settings' })).toBeTruthy()
   })
 
   it('signs out from the profile menu', async () => {
@@ -84,6 +109,16 @@ describe('the shell from 768 by 480 up', () => {
     await open('/', 1024, { settings: { locale: 'ru' } })
     expect(await screen.findByRole('button', { name: 'Аккаунт: Ada Lovelace' })).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Настройки' })).toBeTruthy()
+  })
+})
+
+describe('below the shell gate', () => {
+  it('still offers the branch list, as the drawer, and never the sidebar', async () => {
+    await open('/', 390)
+    expect(screen.queryByRole('navigation', { name: 'Navigation' })).toBeNull()
+    fireEvent.click(await screen.findByRole('button', { name: 'Branches' }))
+    const drawer = await screen.findByRole('dialog', { name: 'Branches' })
+    expect(within(drawer).getByRole('button', { name: /^Sport/ })).toBeTruthy()
   })
 })
 

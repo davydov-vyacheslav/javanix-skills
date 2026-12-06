@@ -343,7 +343,7 @@ paths:
       operationId: updateNode
       summary: Edit a node
       description: |
-        `title`, `deadline` and `details` are replaced as a whole (an absent `deadline` or `details` clears it; the generated server cannot tell null from absent). On a closed node (`done`, `archived`) title and details stay editable but a changed deadline is 400 `validation`. The status dates are optional corrections: `startedOn` for an active or closed node, `completedOn` for a `done` node, `archivedOn` for an `archived` node; absent means unchanged, a date that does not apply to the node's status is 409 `invalid_date`. Dates must not be in the future in the user's timezone and a closing date must not precede `startedOn` (409 `invalid_date`). Status and edges never change here. When `version` is sent and differs from the stored one the response is 409 `version_conflict`.
+        `title`, `deadline` and `details` are replaced as a whole (an absent `deadline` or `details` clears it; the generated server cannot tell null from absent). A terminal node (`done`, `archived`) is frozen: title and details stay editable, but a changed deadline or a changed date is 409 `terminal_node_frozen` (reopen it first; resending the stored values is fine). The status dates are optional corrections: `startedOn` for an active or closed node, `completedOn` for a `done` node, `archivedOn` for an `archived` node; absent means unchanged, a date that does not apply to the node's status is 409 `invalid_date`. Dates must not be in the future in the user's timezone and a closing date must not precede `startedOn` (409 `invalid_date`). Status and edges never change here. When `version` is sent and differs from the stored one the response is 409 `version_conflict`.
       parameters:
         - $ref: '#/components/parameters/ItemId'
       requestBody:
@@ -378,7 +378,7 @@ paths:
       operationId: transitionNode
       summary: Change the status of a node
       description: |
-        Allowed: `not_started -> active` (409 `predecessors_not_done` while a predecessor node is not `done`), `active -> done`, `active -> archived` (409 `has_successors` while successors exist). Everything else, including any move out of `done` or `archived`, is 409 `invalid_transition`. `date` is the date the node became active, done or archived; it defaults to today in the user's timezone, must not be in the future and a closing date must not precede `startedOn` (409 `invalid_date`). Nothing changes on error.
+        Allowed: `not_started -> active` (409 `predecessors_not_done` while a predecessor node is not `done`), `active -> done`, `active -> archived` (409 `has_successors` while successors exist). `done -> active` and `archived -> active` reopen the node (an archived node never has successors): allowed while every successor is `not_started`, else 409 `reopen_blocked_by_successors` (itemIds = the successors that were started); `startedOn` is kept, the closing date is cleared, `date` must be absent (400 `validation`). Everything else is 409 `invalid_transition`. `date` is the date the node became active, done or archived; it defaults to today in the user's timezone, must not be in the future and a closing date must not precede `startedOn` (409 `invalid_date`). Nothing changes on error.
       parameters:
         - $ref: '#/components/parameters/ItemId'
       requestBody:
@@ -453,7 +453,7 @@ paths:
       tags: [tree]
       operationId: deleteEdge
       summary: Remove a dependency edge
-      description: 409 `last_incoming_edge` when it is the only incoming edge of the successor (add the new edge first to rewire). Edges between closed nodes are history and are not removed (409 `edge_violates_invariant`).
+      description: Any edge between tasks can be removed, whatever the statuses of its ends. When it was the successor's last incoming edge the server restores the entry edge from the successor's parent group, so the successor becomes an entry node again. 409 `last_incoming_edge` only when the edge removed is that entry edge (the group as predecessor) and it is the successor's last incoming edge. 404 for an unknown edge, also when repeated.
       parameters:
         - name: predecessorId
           in: path
@@ -546,7 +546,7 @@ components:
             not_found (404, unknown id or another user's id; cross-user access is never distinguishable from absence),
             payload_too_large (413, the request body is above the limit),
             limit_reached (422, a per-user limit of items or edges is reached; repeating a create that succeeded never counts),
-            tree rules, all 409: invalid_transition, predecessors_not_done (itemIds = the predecessors not done), has_successors (itemIds = the successors), edge_violates_invariant, would_create_cycle, last_incoming_edge, recursive_required (itemIds), subtree_has_outside_edges (edges), root_not_deletable, invalid_date, version_conflict, id_conflict (the id belongs to an item of the user of the other kind).
+            tree rules, all 409: invalid_transition, predecessors_not_done (itemIds = the predecessors not done), has_successors (itemIds = the successors), edge_violates_invariant, would_create_cycle, last_incoming_edge (only for the entry edge from the parent group when it is the last incoming edge), recursive_required (itemIds), subtree_has_outside_edges (edges), root_not_deletable, terminal_node_frozen (a date of a done or archived node), reopen_blocked_by_successors (itemIds = the started successors), invalid_date, version_conflict, id_conflict (the id belongs to an item of the user of the other kind).
         itemIds:
           type: array
           description: Items the problem is about (see code)

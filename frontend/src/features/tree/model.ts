@@ -15,12 +15,30 @@ export interface TreeModel {
   successors: (node: TreeItem) => TreeItem[]
   /** The implicit edge from the parent group, when the node has one. */
   entryEdge: (node: TreeItem) => Edge | undefined
-  /** All incoming edges, the entry edge included (the last one cannot be removed). */
-  incomingCount: (node: TreeItem) => number
   /** The items and everything that goes with them: group contents and transitive successors; the given items first. */
   deletionScope: (items: TreeItem[]) => TreeItem[]
   /** Everything below a group at any depth, by creation. */
   descendants: (group: TreeItem) => TreeItem[]
+}
+
+export type ItemKind = 'root' | 'branch' | 'group' | 'task'
+
+/** What an item is on the screen: the root, a branch (child of the root), a group below it, or a task. */
+export function kindOf(model: TreeModel, item: TreeItem): ItemKind {
+  if (item.parentId === null) return 'root'
+  if (item.kind === 'node') return 'task'
+  return item.parentId === model.root?.id ? 'branch' : 'group'
+}
+
+/** An edge has no id of its own: the pair is its key, `predecessor,successor` (also its form in the URL). */
+export const edgeKey = (e: Edge) => `${e.predecessorId},${e.successorId}`
+
+/** The two tasks of the edge with this key, or undefined when it is not a task-to-task edge of the model. */
+export function edgeOf(model: TreeModel, key: string): { edge: Edge; from: TreeItem; to: TreeItem } | undefined {
+  const [predecessorId, successorId] = key.split(',')
+  const from = predecessorId ? model.itemById(predecessorId) : undefined
+  const to = from && model.successors(from).find((s) => s.id === successorId)
+  return from && to ? { edge: { predecessorId: from.id, successorId: to.id }, from, to } : undefined
 }
 
 const byCreation = (a: TreeItem, b: TreeItem) =>
@@ -74,7 +92,6 @@ export function buildModel(tree: Tree): TreeModel {
     predecessors: (node) => resolve(predMap.get(node.id)),
     successors,
     entryEdge: (node) => incoming.get(node.id)?.find((e) => byId.get(e.predecessorId)?.kind === 'group'),
-    incomingCount: (node) => incoming.get(node.id)?.length ?? 0,
     deletionScope: (items) => {
       const seen = new Set(items.map((i) => i.id))
       const queue = [...items]

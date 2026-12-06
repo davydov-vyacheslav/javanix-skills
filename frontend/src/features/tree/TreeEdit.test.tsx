@@ -86,7 +86,7 @@ describe('create and edit', () => {
     expect((await within(form).findByRole('alert')).textContent).toBe(en['errors.validation_title'])
   })
 
-  it('answers 400 when the deadline of a closed task changes', async () => {
+  it('answers 409 terminal_node_frozen when the deadline of a closed task changes', async () => {
     const api = await openTree()
     const done = nodeIn(api, '5 km')
     const patch = (deadline?: string) =>
@@ -97,7 +97,7 @@ describe('create and edit', () => {
           body: JSON.stringify({ title: done.title, deadline, version: done.version }),
         }),
       )
-    expect((await patch('2030-01-01')).status).toBe(400)
+    expect((await patch('2030-01-01')).status).toBe(409)
     expect((await patch()).status).toBe(200)
   })
 
@@ -212,7 +212,7 @@ describe('status transitions', () => {
     expect(writes(api, 'POST', '/transitions')[0]!.body).toEqual({ to: 'done', date: '2026-04-01' })
     expect(status()).toBe('10 km completed')
     const after = await panelOf('10 km')
-    await within(after).findByText('Finished tasks cannot be reopened.')
+    await within(after).findByText(/Reopen it to correct them/)
     for (const name of ['Start', 'Done', 'Archive']) expect(within(after).queryByRole('button', { name })).toBeNull()
   })
 
@@ -229,7 +229,7 @@ describe('status transitions', () => {
   it('offers no status action on a closed node', async () => {
     const { panel } = await openNode('5 km')
     for (const name of ['Start', 'Done', 'Archive']) expect(within(panel).queryByRole('button', { name })).toBeNull()
-    expect(within(panel).getByText('Finished tasks cannot be reopened.')).toBeTruthy()
+    expect(within(panel).getByText('Cannot reopen, already started: 10 km')).toBeTruthy()
   })
 
   it('keeps the dialog open with the translated message when the date is refused', async () => {
@@ -327,24 +327,23 @@ describe('dependencies', () => {
     return tree
   }
 
-  it('disables Remove with a reason for the last incoming edge', async () => {
+  it('does not disable Remove in advance: not for the last incoming edge, not between two finished tasks', async () => {
     const { panel } = await openNode('B1')
-    const remove = within(panel).getByRole('button', { name: 'Remove dependency on 10 km' }) as HTMLButtonElement
-    expect(remove.disabled).toBe(true)
-    expect(within(panel).getByText('Add another dependency first')).toBeTruthy()
-    expect(remove.getAttribute('aria-describedby')).toBeTruthy()
+    const last = within(panel).getByRole('button', { name: 'Remove dependency on 10 km' }) as HTMLButtonElement
+    expect(last.disabled).toBe(false)
+    expect(within(panel).queryByText('Add another dependency first')).toBeNull()
   })
 
-  it('disables Remove between two finished tasks', async () => {
+  it('removes an edge between two finished tasks: the server answer decides', async () => {
     const tree = sampleTree()
-    Object.assign(
-      tree.items.find((i) => i.title === '10 km')!,
-      { status: 'done', completedOn: '2026-04-01' },
-    )
-    const { panel } = await openNode('5 km', { tree })
+    for (const title of ['5 km', '10 km']) Object.assign(tree.items.find((i) => i.title === title)!, { status: 'done' })
+    const { api, panel } = await openNode('5 km', { tree })
     const remove = within(panel).getByRole('button', { name: 'Remove 10 km from dependents' }) as HTMLButtonElement
-    expect(remove.disabled).toBe(true)
-    expect(within(panel).getByText('Both are finished: this link is history')).toBeTruthy()
+    expect(remove.disabled).toBe(false)
+    expect(within(panel).queryByText('Both are finished: this link is history')).toBeNull()
+    click(panel, 'Remove 10 km from dependents')
+    await waitFor(() => expect(status()).toBe('Dependency removed'))
+    expect(api.tree.edges.some((e) => e.predecessorId === idOf('5 km') && e.successorId === idOf('10 km'))).toBe(false)
   })
 
   it('removes an edge when the successor has another way in', async () => {
@@ -397,59 +396,120 @@ describe('dependencies', () => {
     )
   })
 
-  it('adds a dependent', async () => {
-    const { api, panel } = await openNode('Diction')
-    click(panel, 'Add dependent')
-    click(await dialog('Add dependent of Diction'), /^B1/)
-    await waitFor(() => expect(writes(api, 'POST', '/edges')).toHaveLength(1))
-    expect(writes(api, 'POST', '/edges')[0]!.body).toEqual({ predecessorId: idOf('Diction'), successorId: idOf('B1') })
-  })
-
   it('keeps the picker open and shows the cycle refusal translated', async () => {
-    const { panel } = await openNode('B1', { settings: { locale: 'ru' } })
-    click(panel, ru['tree.edge.addDependent'])
+    const { panel } = await openNode('5 km', { settings: { locale: 'ru' } })
+    click(panel, ru['tree.edge.add'])
     const picker = await dialog()
     // 5 km -> 10 km -> B1 already exists: B1 -> 5 km would close a cycle
-    click(picker, /^5 km/)
+    click(picker, /^B1/)
     expect((await within(picker).findByRole('alert')).textContent).toBe(ru['errors.would_create_cycle'])
     expect(screen.getByRole('dialog')).toBeTruthy()
   })
 })
 
-describe('correcting dates', () => {
-  it('moves the done date earlier without touching status or edges', async () => {
+const closeAs = (tree: ReturnType<typeof sampleTree>, title: string, patch: object) =>
+  Object.assign(
+    tree.items.find((i) => i.title === title)!,
+    patch,
+  )
+const mapItem = (name: RegExp | string) =>
+  within(screen.getByRole('group', { name: 'Skill tree map' })).getByRole('button', { name })
+
+describe('reopen and the frozen dates of a closed task', () => {
+  it('reopens a done task: no date is sent, it is active again with its start date and is announced', async () => {
+    const tree = sampleTree()
+    closeAs(tree, '10 km', { status: 'done', completedOn: '2026-04-01' })
+    const { api, panel } = await openNode('10 km', { tree })
+    click(panel, 'Reopen')
+    await waitFor(() => expect(status()).toBe('10 km reopened'))
+    expect(writes(api, 'POST', '/transitions')[0]!.body).toEqual({ to: 'active' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(nodeIn(api, '10 km')).toMatchObject({ status: 'active', startedOn: '2026-03-13', completedOn: null })
+    const after = await panelOf('10 km')
+    expect(await within(after).findByRole('button', { name: 'Done' })).toBeTruthy()
+    expect(within(after).queryByRole('button', { name: 'Reopen' })).toBeNull()
+  })
+
+  it('reopens an archived task', async () => {
+    const tree = sampleTree()
+    closeAs(tree, 'Diction', { status: 'archived', startedOn: '2026-04-01', archivedOn: '2026-04-02' })
+    const { api, panel } = await openNode('Diction', { tree })
+    click(panel, 'Reopen')
+    await waitFor(() => expect(nodeIn(api, 'Diction').status).toBe('active'))
+    expect(nodeIn(api, 'Diction').archivedOn).toBeNull()
+    expect(status()).toBe('Diction reopened')
+  })
+
+  it('disables Reopen with the started successors named as a visible hint', async () => {
+    // 5 km is done and 10 km, its successor, is active
     const { api, panel } = await openNode('5 km')
-    click(panel, 'Edit date: Done')
-    const form = await dialog('Edit date: Done')
-    const date = within(form).getByLabelText('Done') as HTMLInputElement
-    expect(date.min).toBe('2026-02-01')
-    expect(date.value).toBe('2026-03-12')
-    fireEvent.change(date, { target: { value: '2026-03-10' } })
+    const reopen = within(panel).getByRole('button', { name: 'Reopen' }) as HTMLButtonElement
+    expect(reopen.disabled).toBe(true)
+    const hint = within(panel).getByText('Cannot reopen, already started: 10 km')
+    expect(reopen.getAttribute('aria-describedby')).toBe(hint.id)
+    expect(writes(api, 'POST', '/transitions')).toHaveLength(0)
+  })
+
+  it('shows the translated refusal with the blocking tasks when the server knows better', async () => {
+    const tree = sampleTree()
+    closeAs(tree, '10 km', { status: 'done', completedOn: '2026-04-01' })
+    const { api, panel } = await openNode('10 km', { tree: structuredClone(tree), settings: { locale: 'ru' } })
+    nodeIn(api, 'B1').status = 'active'
+    click(panel, ru['tree.action.reopen'])
+    const form = await dialog()
+    expect(within(form).getByRole('alert').textContent).toBe(ru['errors.reopen_blocked_by_successors'])
+    expect(within(form).getByText('B1')).toBeTruthy()
+    expect(nodeIn(api, '10 km').status).toBe('done')
+  })
+
+  it('reopens from the context menu and disables it there with the reason', async () => {
+    const tree = sampleTree()
+    closeAs(tree, '10 km', { status: 'done', completedOn: '2026-04-01' })
+    const { api } = await openNode('10 km', { tree })
+    fireEvent.contextMenu(mapItem(/^5 km\./))
+    const blocked = await screen.findByRole('menu', { name: 'Actions for 5 km' })
+    // 10 km (its successor) is done, not not_started
+    const row = within(blocked).getByRole('menuitem', { name: 'Reopen' }) as HTMLButtonElement
+    expect(row.disabled).toBe(true)
+    expect(row.title).toBe('Cannot reopen, already started: 10 km')
+    fireEvent.keyDown(blocked, { key: 'Escape' })
+    fireEvent.contextMenu(mapItem(/^10 km\./))
+    const menu = await screen.findByRole('menu', { name: 'Actions for 10 km' })
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Reopen' }))
+    await waitFor(() => expect(nodeIn(api, '10 km').status).toBe('active'))
+    expect(status()).toBe('10 km reopened')
+  })
+
+  it('shows the dates of a closed task read-only', async () => {
+    const { panel } = await openNode('5 km')
+    expect(within(panel).getByText('Mar 12')).toBeTruthy()
+    expect(within(panel).queryByRole('button', { name: /^Edit date/ })).toBeNull()
+    expect(within(panel).getByText(/Reopen it to correct them/)).toBeTruthy()
+  })
+
+  it('sends only title, details and the stored deadline when editing a closed task, and shows the frozen code translated', async () => {
+    const tree = sampleTree()
+    closeAs(tree, '10 km', { status: 'done', completedOn: '2026-04-01' })
+    const { api, panel } = await openNode('10 km', { tree })
+    click(panel, 'Edit')
+    const form = await dialog()
+    expect(within(form).queryByLabelText('Deadline')).toBeNull()
+    fireEvent.change(within(form).getByLabelText('Notes'), { target: { value: 'Felt good' } })
     click(form, 'Save')
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-    expect(writes(api, 'PATCH', idOf('5 km'))[0]!.body).toEqual({
-      title: '5 km',
-      completedOn: '2026-03-10',
-      version: 0,
-    })
-    expect(status()).toBe('Date updated')
-    expect(nodeIn(api, '5 km').status).toBe('done')
-    await within(await panelOf('5 km')).findByText('Mar 10')
+    const body = writes(api, 'PATCH', idOf('10 km'))[0]!.body as Record<string, unknown>
+    expect(Object.keys(body).filter((k) => k.endsWith('On'))).toEqual([])
+    expect(body).toMatchObject({ details: 'Felt good', deadline: '2026-06-05' })
   })
 
-  it('shows invalid_date inline', async () => {
-    const { panel } = await openNode('5 km')
-    click(panel, 'Edit date: Started')
+  it('translates terminal_node_frozen in the edit dialog', async () => {
+    const tree = sampleTree()
+    closeAs(tree, '10 km', { status: 'done', completedOn: '2026-04-01' })
+    const { panel } = await openNode('10 km', { tree, treeProblem: { code: 'terminal_node_frozen' } })
+    click(panel, 'Edit')
     const form = await dialog()
-    // a date in the future is refused by the server
-    fireEvent.change(within(form).getByLabelText('Started'), { target: { value: '2999-01-01' } })
-    fireEvent.submit(form.querySelector('form')!) // past the browser's own max check
-    expect((await within(form).findByRole('alert')).textContent).toBe('This date is not valid for the node.')
-  })
-
-  it('offers no date edit on an active node', async () => {
-    const { panel } = await openNode('10 km')
-    expect(within(panel).queryByRole('button', { name: /^Edit date/ })).toBeNull()
+    click(form, 'Save')
+    expect((await within(form).findByRole('alert')).textContent).toBe(en['errors.terminal_node_frozen'])
   })
 })
 

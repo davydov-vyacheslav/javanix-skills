@@ -9,7 +9,7 @@ const sets: Record<string, () => Tree> = { demo: demoTree, nest: nestingTree, wo
 /** Collision counts of the prototype (docs/design/prototypes/tree-radial.md), nodeOnEdge / lineThroughFrame. */
 const limits: Record<string, [number, number]> = { demo: [1, 1], nest: [4, 3], worst: [8, 9] }
 
-const layoutOf = (tree: Tree, filter: string | null = null) => layoutRadial(buildModel(tree), filter)
+const layoutOf = (tree: Tree) => layoutRadial(buildModel(tree))
 const inside = (f: FrameLayout, x: number, y: number) =>
   x > f.rect.x && x < f.rect.x + f.rect.width && y > f.rect.y && y < f.rect.y + f.rect.height
 const frameOf = (l: RadialLayout, title: string) => l.frames.find((f) => f.item.title === title)!
@@ -99,19 +99,6 @@ describe.each(Object.entries(sets))('%s set', (name, make) => {
 
   it('is deterministic', () => {
     expect(layoutOf(make())).toEqual(l)
-  })
-
-  it('lays out a branch alone and drops the links that touch the hidden ones', () => {
-    for (const b of l.branches) {
-      const one = layoutOf(make(), b.item.id)
-      expect(one.branches.map((x) => x.item.id)).toEqual([b.item.id])
-      expect(one.nodes.every((n) => n.branchId === b.item.id)).toBe(true)
-      expect(one.frames.every((f) => f.branchId === b.item.id)).toBe(true)
-      const inBranch = new Set(one.nodes.map((n) => n.item.id))
-      for (const d of one.dependencies) expect(inBranch.has(d.predecessorId) && inBranch.has(d.successorId)).toBe(true)
-      expect(one.structure.filter((s) => s.fromId === one.root!.item.id)).toHaveLength(1)
-      expect(one.collisions.containment).toEqual([])
-    }
   })
 })
 
@@ -210,23 +197,23 @@ describe('folding and labels', () => {
 })
 
 describe('the model', () => {
-  it('is cached per model object and filter', () => {
+  it('is cached per model object', () => {
     const model = buildModel(demoTree())
-    expect(layoutRadial(model, null)).toBe(layoutRadial(model, null))
-    expect(layoutRadial(model, null)).not.toBe(layoutRadial(buildModel(demoTree()), null))
+    expect(layoutRadial(model)).toBe(layoutRadial(model))
+    expect(layoutRadial(model)).not.toBe(layoutRadial(buildModel(demoTree())))
   })
 
   it('copes with a tree without a root and with a root without branches', () => {
-    expect(layoutRadial(buildModel({ items: [], edges: [] }), null).nodes).toEqual([])
+    expect(layoutRadial(buildModel({ items: [], edges: [] })).nodes).toEqual([])
     const B = treeBuilder()
-    expect(layoutRadial(buildModel(B.tree()), null).root?.item.title).toBe('Root')
+    expect(layoutRadial(buildModel(B.tree())).root?.item.title).toBe('Root')
   })
 
   it('lays out the worst case well under 100 ms (best of three, so a busy machine does not fail it)', () => {
     const times = [0, 1, 2].map(() => {
       const model = buildModel(worstTree())
       const t0 = performance.now()
-      layoutRadial(model, null)
+      layoutRadial(model)
       return performance.now() - t0
     })
     expect(Math.min(...times)).toBeLessThan(100)

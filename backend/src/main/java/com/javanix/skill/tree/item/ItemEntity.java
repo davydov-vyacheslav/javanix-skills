@@ -141,21 +141,23 @@ public class ItemEntity {
     }
 
     /**
-     * Title, deadline and details are replaced as a whole; the status dates are corrections, null leaves them. A date
+     * Title, deadline and details are replaced as a whole; the status dates are corrections, null leaves them. A
+     * terminal node is frozen: its deadline and dates cannot change (reopen it first), title and details can. A date
      * that does not apply to the node's status is rejected, so is a date after {@code today} or a closing date before
-     * the start. A closed node keeps its deadline.
+     * the start.
      */
     public void updateNode(String title, LocalDate deadline, String details, LocalDate startedOn,
             LocalDate completedOn, LocalDate archivedOn, Long expectedVersion, LocalDate today) {
+        var newStarted = startedOn != null ? startedOn : this.startedOn;
+        var newClosed = completedOn != null ? completedOn : archivedOn != null ? archivedOn : closedOn;
+        if (isTerminal() && !(Objects.equals(deadline, this.deadline) && Objects.equals(newStarted, this.startedOn)
+                && Objects.equals(newClosed, this.closedOn))) {
+            throw frozen();
+        }
         if (startedOn != null && status == Status.NOT_STARTED || completedOn != null && status != Status.DONE
                 || archivedOn != null && status != Status.ARCHIVED) {
             throw invalidDate("The date does not apply to the status of the node.");
         }
-        if (isClosed() && !Objects.equals(deadline, this.deadline)) {
-            throw invalid("deadline", "The deadline of a closed node cannot change.");
-        }
-        var newStarted = startedOn != null ? startedOn : this.startedOn;
-        var newClosed = completedOn != null ? completedOn : archivedOn != null ? archivedOn : closedOn;
         for (var date : new LocalDate[] {startedOn, completedOn, archivedOn}) {
             requireNotFuture(date, today);
         }
@@ -168,18 +170,33 @@ public class ItemEntity {
         this.closedOn = newClosed;
     }
 
-    /** {@code not_started -> active}, {@code active -> done}, {@code active -> archived}; no reopening. */
+    /**
+     * {@code not_started -> active}, {@code active -> done}, {@code active -> archived} and the reopen of a terminal
+     * node ({@code done}/{@code archived -> active}); whether the neighbours allow it is checked by the caller.
+     */
     public void requireTransition(Status to) {
         var allowed = status == Status.NOT_STARTED && to == Status.ACTIVE
-                || status == Status.ACTIVE && (to == Status.DONE || to == Status.ARCHIVED);
+                || status == Status.ACTIVE && (to == Status.DONE || to == Status.ARCHIVED)
+                || isTerminal() && to == Status.ACTIVE;
         if (isGroup() || !allowed) {
             throw new RuleViolationException("invalid_transition", "The status cannot change this way.");
         }
     }
 
-    /** The edge rules (unfinished predecessors, successors) are checked by the caller; a null date means today. */
+    /**
+     * The edge rules (unfinished predecessors, successors) are checked by the caller; a null date means today. A
+     * reopen keeps {@code started_on}, clears the closing date and takes no date.
+     */
     public void moveTo(Status to, LocalDate date, LocalDate today) {
         requireTransition(to);
+        if (isTerminal()) {
+            if (date != null) {
+                throw invalid("date", "A reopen takes no date.");
+            }
+            closedOn = null;
+            status = to;
+            return;
+        }
         var on = date != null ? date : today;
         requireNotFuture(on, today);
         if (to != Status.ACTIVE) {
@@ -215,8 +232,14 @@ public class ItemEntity {
         }
     }
 
-    private boolean isClosed() {
+    public boolean isTerminal() {
         return status == Status.DONE || status == Status.ARCHIVED;
+    }
+
+    /** A terminal node's dates do not change; the way out is a reopen. */
+    public static RuleViolationException frozen() {
+        return new RuleViolationException("terminal_node_frozen",
+                "A done or archived node is frozen: reopen it to change its dates.");
     }
 
     private static final int MAX_TITLE_LENGTH = 20;

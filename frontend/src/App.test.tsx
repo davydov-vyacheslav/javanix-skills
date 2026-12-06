@@ -42,6 +42,23 @@ describe('login page', () => {
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
+  it('shows a faded, inert preview of the sample tree that screen readers skip and that calls nothing', async () => {
+    const api = mockApi({ me: null })
+    const { container } = renderApp()
+    await screen.findByRole('link', { name: 'Sign in' })
+    const preview = await waitFor(() => {
+      const el = container.querySelector('[aria-hidden="true"][inert]')
+      expect(el?.querySelector('[data-item-id]') ?? null).not.toBeNull()
+      return el as HTMLElement
+    })
+    expect(preview.textContent).toContain('Aikido')
+    // only the sign-in card is exposed; the preview's buttons are hidden from the accessibility tree
+    expect(screen.getAllByRole('link').map((l) => l.textContent)).toEqual(['Sign in'])
+    expect(screen.queryByRole('button')).toBeNull()
+    expect(screen.queryByRole('navigation')).toBeNull()
+    expect(api.calls.map((c) => `${c.method} ${c.path}`)).toEqual(['GET /api/v1/me'])
+  })
+
   it('shows one generic message after a failed login', async () => {
     mockApi({ me: null })
     window.history.replaceState(null, '', '/login?error')

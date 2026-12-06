@@ -451,7 +451,7 @@ function containment(vis: Item[]): string[] {
 
 // ---------------------------------------------------------------- the layout
 
-function computeLayout(model: TreeModel, rootItem: TreeItem, branchFilter: string | null): RadialLayout {
+function computeLayout(model: TreeModel, rootItem: TreeItem): RadialLayout {
   const w = buildWork(model, rootItem)
   const P = L.P
   let O: Ori = ORI[0]!
@@ -621,7 +621,7 @@ function computeLayout(model: TreeModel, rootItem: TreeItem, branchFilter: strin
   }
 
   // --- branches: a pill plus its content block, no frame ---
-  const brs = w.branches.filter((b) => !branchFilter || b.item.id === branchFilter) // the filter hides the others
+  const brs = w.branches
   const nb = brs.length
   const members = new Map(brs.map((b) => [b, w.all.filter((i) => i.branch === b)]))
   const size = (b: Item) => members.get(b)!.length - 1 // the branch itself is a member
@@ -871,15 +871,13 @@ const EMPTY: RadialLayout = {
   collisions: { nodeOnEdge: [], labelOnNode: [], lineThroughFrame: [], containment: [], involved: [] },
 }
 
-const cache = new WeakMap<TreeModel, Map<string | null, RadialLayout>>()
+const cache = new WeakMap<TreeModel, RadialLayout>()
 
-/** The radial map of a tree. `branchFilter` (a branch id or null) lays out that branch alone. Cached per model object. */
-export function layoutRadial(model: TreeModel, branchFilter: string | null): RadialLayout {
-  const known = cache.get(model)?.get(branchFilter)
+/** The radial map of a tree, cached per model object. */
+export function layoutRadial(model: TreeModel): RadialLayout {
+  const known = cache.get(model)
   if (known) return known
-  const layout = model.root ? computeLayout(model, model.root, branchFilter) : EMPTY
-  const byFilter = cache.get(model) ?? new Map<string | null, RadialLayout>()
-  byFilter.set(branchFilter, layout)
-  cache.set(model, byFilter)
+  const layout = model.root ? computeLayout(model, model.root) : EMPTY
+  cache.set(model, layout)
   return layout
 }

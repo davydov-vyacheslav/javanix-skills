@@ -183,6 +183,22 @@ function applyWrite(tree: Tree, method: string, path: string, raw: unknown): Res
   const transition = path.match(/\/nodes\/([^/]+)\/transitions$/)
   if (transition) {
     const node = find(transition[1])!
+    const terminal = node.status === 'done' || node.status === 'archived'
+    if (terminal) {
+      // the only way out of a terminal status is Reopen, with no date, while no successor was started
+      if (body.to !== 'active') return problem(409, 'invalid_transition')
+      if (body.date) return problem(400, 'validation')
+      const started = tree.edges
+        .filter((e) => e.predecessorId === node.id)
+        .map((e) => e.successorId)
+        .filter((id) => find(id)?.status !== 'not_started')
+      if (started.length > 0) return problem(409, 'reopen_blocked_by_successors', { itemIds: started })
+      node.status = 'active'
+      node.completedOn = null
+      node.archivedOn = null
+      node.version += 1
+      return json(node)
+    }
     const undone = tree.edges
       .filter((e) => e.successorId === node.id && find(e.predecessorId)?.kind === 'node')
       .map((e) => e.predecessorId)
@@ -219,9 +235,13 @@ function applyWrite(tree: Tree, method: string, path: string, raw: unknown): Res
     return json(patched)
   }
   if (method === 'PATCH' && patched) {
-    // a closed node's deadline stays as it is (an absent deadline clears it)
-    if ((patched.status === 'done' || patched.status === 'archived') && (body.deadline ?? null) !== patched.deadline)
-      return problem(400, 'validation')
+    // a closed node's deadline and dates are frozen (an absent deadline clears it, an absent date is unchanged)
+    if (
+      (patched.status === 'done' || patched.status === 'archived') &&
+      ((body.deadline ?? null) !== patched.deadline ||
+        (['startedOn', 'completedOn', 'archivedOn'] as const).some((f) => body[f] && body[f] !== patched[f]))
+    )
+      return problem(409, 'terminal_node_frozen')
     // a date that does not apply to the node's status, a future date or a closing date before the start
     const applies = {
       startedOn: patched.status !== 'not_started',

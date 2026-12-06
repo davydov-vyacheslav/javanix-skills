@@ -35,13 +35,6 @@ final class EdgeRules {
         }
     }
 
-    /** Edges between two closed nodes are history. */
-    static void checkRemovable(ItemEntity predecessor, ItemEntity successor) {
-        if (isClosed(predecessor) && isClosed(successor)) {
-            throw violation("An edge between closed nodes is history.");
-        }
-    }
-
     /** True when {@code to} is reachable from {@code from} along the edges (a node reaches itself). */
     static boolean reaches(Collection<EdgeEntity> edges, UUID from, UUID to) {
         var seen = new HashSet<UUID>();
@@ -57,10 +50,6 @@ final class EdgeRules {
             }
         }
         return false;
-    }
-
-    private static boolean isClosed(ItemEntity item) {
-        return item.getStatus() == Status.DONE || item.getStatus() == Status.ARCHIVED;
     }
 
     private static RuleViolationException violation(String detail) {

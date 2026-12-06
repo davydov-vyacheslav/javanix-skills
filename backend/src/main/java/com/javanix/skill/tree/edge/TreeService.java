@@ -20,8 +20,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Everything that touches edges: the tree read, node creation with its edges, edge creation and removal, status
- * changes (starting needs every predecessor node done, archiving needs no successors; the chain and the dates are the
- * entity's rules) and deletion (rules in {@link DeletionRules}). Depends on {@code tree.item}, never the other way
+ * changes (starting needs every predecessor node done, archiving needs no successors, reopening a terminal node needs
+ * no started successor; the chain and the dates are the entity's rules) and deletion (rules in {@link DeletionRules}). Depends on {@code tree.item}, never the other way
  * round.
  */
 @Service
@@ -93,15 +93,22 @@ public class TreeService {
         return new Created(edges.save(new EdgeEntity(userId, predecessorId, successorId)), true);
     }
 
-    /** The successor must keep another incoming edge: that is the path to the root (see design.md). */
+    /**
+     * Removes any edge, whatever the statuses of its ends. A node left without an incoming edge becomes an entry node
+     * again (the entry edge from its parent group is stored); only the entry edge itself, when it is the last way in,
+     * stays, since removing it would just put it back.
+     */
     @Transactional
     public void deleteEdge(UUID userId, UUID predecessorId, UUID successorId) {
         items.lockTree(userId);
         var edge = edges.findByUserIdAndPredecessorIdAndSuccessorId(userId, predecessorId, successorId)
                 .orElseThrow(NotFoundException::new);
-        EdgeRules.checkRemovable(items.item(userId, predecessorId), items.node(userId, successorId));
+        var successor = items.node(userId, successorId);
         if (edges.countByUserIdAndSuccessorId(userId, successorId) < 2) {
-            throw new RuleViolationException("last_incoming_edge", "The node needs at least one incoming edge.");
+            if (predecessorId.equals(successor.getParentId())) {
+                throw new RuleViolationException("last_incoming_edge", "The entry edge of a node cannot be removed.");
+            }
+            edges.save(new EdgeEntity(userId, successor.getParentId(), successorId));
         }
         edges.delete(edge);
     }
@@ -111,7 +118,14 @@ public class TreeService {
         items.lockTree(userId);
         var node = items.node(userId, id);
         node.requireTransition(to);
-        if (to == Status.ACTIVE) {
+        if (node.isTerminal()) {
+            var started = edges.successors(userId, id).stream().filter(s -> s.getStatus() != Status.NOT_STARTED)
+                    .map(ItemEntity::getId).toList();
+            if (!started.isEmpty()) {
+                throw new RuleViolationException("reopen_blocked_by_successors", "A successor has been started.",
+                        started);
+            }
+        } else if (to == Status.ACTIVE) {
             var unfinished = edges.predecessors(userId, id).stream()
                     .filter(p -> !p.isGroup() && p.getStatus() != Status.DONE).map(ItemEntity::getId).toList();
             if (!unfinished.isEmpty()) {

@@ -39,11 +39,22 @@ describe.each([360, 390])('phone at %ipx', (px) => {
     expect(unsized()).toEqual([])
   })
 
-  it('gives the colour dialog a 44px target', async () => {
-    await openTree({}, `/?group=${idOf('Sport')}`, px)
-    const sheet = await screen.findByRole('dialog', { name: 'Sport' })
-    fireEvent.click(within(sheet).getByRole('button', { name: 'Change colour' }))
-    await screen.findByRole('dialog', { name: 'Colour of Sport' })
+  it('gives the branch edit form with its colours, the branch drawer and the context menu a 44px target', async () => {
+    await openTree({}, '/', px)
+    fireEvent.contextMenu(
+      within(screen.getByRole('group', { name: 'Skill tree map' })).getByRole('button', { name: 'Sport, branch' }),
+    )
+    expect(screen.getByRole('menu')).toBeTruthy()
+    expect(unsized()).toEqual([])
+    fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Edit' }))
+    await screen.findByRole('dialog', { name: 'Edit Sport' })
+    expect(unsized()).toEqual([])
+  })
+
+  it('gives the branch drawer a 44px target', async () => {
+    await openTree({}, '/', px)
+    fireEvent.click(screen.getByRole('button', { name: 'Branches' }))
+    await screen.findByRole('dialog', { name: 'Branches' })
     expect(unsized()).toEqual([])
   })
 })

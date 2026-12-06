@@ -1,10 +1,11 @@
 import { memo, useId, useMemo } from 'react'
+import { edgeHitWidth, handlePoints } from './connect'
 import { useT } from '../../i18n'
 import type { Seg } from './geometry'
 import { HOP_RADIUS } from './geometry'
 import type { DependencyLine, NodeLayout, RadialLayout } from './layout'
 import { NodeGlyph, OverdueBadge } from './MapGlyph'
-import type { TreeModel } from './model'
+import { edgeKey, type TreeModel } from './model'
 import { isOverdue, mapLabel } from './nodeText'
 import { BRANCH_COLORS, BRANCH_VAR } from './palette'
 import type { BranchColor, TreeItem } from './queries'
@@ -16,12 +17,18 @@ interface Props {
   /** Zoom: pills, labels and hit areas keep their size on screen, so they are scaled by 1/k. */
   k: number
   selectedId: string | null
+  /** The selected arrow, as `edgeKey`: highlighted, with a handle at each end. */
+  selectedEdge: string | null
+  /** A touch hold on this task has armed a link: its ring pulses until the finger moves or lifts. */
+  armedId: string | null
   /** The one tab stop of the map. */
   currentId: string
   /** Ids whose label or pill fits at this zoom (see `visibleLabels`). */
   shown: ReadonlySet<string>
   /** `?debug`: red rings on the nodes the layout could not keep clear. */
   debug: boolean
+  /** A link is being dragged from `fromId`: `valid` tasks are marked, the others dimmed; `overId` is under the pointer. */
+  connect: { fromId: string; valid: ReadonlySet<string>; overId: string | null } | null
 }
 
 const ARROW_NEUTRAL = 'fg'
@@ -61,9 +68,12 @@ export const MapScene = memo(function MapScene({
   today,
   k,
   selectedId,
+  selectedEdge,
+  armedId,
   currentId,
   shown,
   debug,
+  connect,
 }: Props) {
   const t = useT()
   const uid = useId()
@@ -78,6 +88,7 @@ export const MapScene = memo(function MapScene({
     const name = colorName(id)
     return name ? BRANCH_VAR[name] : 'var(--fg)'
   }
+  const titleOf = (id: string) => model.itemById(id)?.title ?? ''
   const marker = (name: string) => `url(#${uid}-${name})`
   const involved = new Set(layout.collisions.involved)
   const nearest = useMemo(
@@ -99,6 +110,8 @@ export const MapScene = memo(function MapScene({
     'data-item-id': item.id,
     className: 'group cursor-pointer outline-none',
   })
+  /** Any task but an archived one starts a link by being dragged. */
+  const linkable = (item: TreeItem) => item.kind === 'node' && item.status !== 'archived'
 
   /** A one-line name pill (branch or group caption) at its anchor; drawn only when it fits, but always a button. */
   const pill = (item: TreeItem, x: number, y: number, width: number) => {
@@ -149,9 +162,18 @@ export const MapScene = memo(function MapScene({
     const R = state === 'active' ? 21 : 16
     const dim = state === 'locked' || state === 'archived'
     const hit = hitRadius(R, k, nearest.get(item.id) ?? Infinity)
+    const target = connect?.valid.has(item.id) === true
+    const inactive = connect && !target && connect.fromId !== item.id
+    const base = itemProps(item, state)
     return (
-      <g key={item.id} {...itemProps(item, state)} transform={`translate(${n.x} ${n.y})`}>
-        <title>{item.title}</title>
+      <g
+        key={item.id}
+        {...base}
+        className={linkable(item) ? base.className.replace('cursor-pointer', 'cursor-grab') : base.className}
+        transform={`translate(${n.x} ${n.y})`}
+        opacity={inactive ? 0.35 : undefined}
+      >
+        <title>{linkable(item) ? `${item.title}\n${t('tree.link.hint')}` : item.title}</title>
         {debug && involved.has(item.id) && (
           <circle r={27} fill="none" stroke="var(--danger)" strokeWidth={3} data-debug="collision" />
         )}
@@ -163,7 +185,25 @@ export const MapScene = memo(function MapScene({
         <circle r={R + 8} strokeWidth={3.5} className={RING} />
         <NodeGlyph state={state} color={paint(item.id)} />
         {isOverdue(item, today) && <OverdueBadge />}
+        {(target || connect?.fromId === item.id) && (
+          <circle
+            r={R + 8}
+            fill="none"
+            className="stroke-accent pointer-events-none"
+            strokeWidth={connect?.overId === item.id ? 4.5 : 2.5}
+            strokeDasharray={target ? undefined : '4 3'}
+          />
+        )}
         <circle r={hit} fill="transparent" />
+        {armedId === item.id && (
+          <circle
+            r={R + 8}
+            fill="none"
+            className="stroke-accent pointer-events-none motion-safe:animate-pulse"
+            strokeWidth={4.5}
+            data-armed="true"
+          />
+        )}
         {shown.has(item.id) && (
           <text
             y={R + (3 + 11 * 0.85) / k}
@@ -187,6 +227,8 @@ export const MapScene = memo(function MapScene({
   }
 
   const rootItem = layout.root?.item
+  const selectedLine = selectedEdge ? layout.dependencies.find((d) => edgeKey(d) === selectedEdge) : undefined
+  const handles = selectedLine && handlePoints(selectedLine.seg, k)
 
   return (
     <>
@@ -240,12 +282,33 @@ export const MapScene = memo(function MapScene({
               opacity={0.7}
             />
           ))}
-          {layout.dependencies.map((d) => {
-            const key = `${d.predecessorId}-${d.successorId}`
-            if (d.cross)
-              return (
+        </g>
+      </g>
+
+      {/* the arrows are buttons (named "From A to B") but not tab stops: the dependency rows of the panels are the keyboard way */}
+      <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+        {layout.dependencies.map((d) => {
+          const key = edgeKey(d)
+          const selected = selectedEdge === key
+          const line = `M${d.seg[0]},${d.seg[1]} L${d.seg[2]},${d.seg[3]}`
+          return (
+            <g
+              key={key}
+              role="button"
+              tabIndex={-1}
+              aria-label={t('tree.edge.name', { from: titleOf(d.predecessorId), to: titleOf(d.successorId) })}
+              aria-current={selected ? 'true' : undefined}
+              data-edge={key}
+              className="group cursor-pointer outline-none"
+            >
+              {selected && <path d={line} stroke="var(--fg)" strokeWidth={9} opacity={0.25} data-edge-halo="true" />}
+              <path
+                d={line}
+                strokeWidth={9}
+                className="stroke-accent pointer-events-none opacity-0 group-focus-visible:opacity-100"
+              />
+              {d.cross ? (
                 <path
-                  key={key}
                   d={hopPath(d.seg, d.hops)}
                   stroke="var(--fg)"
                   strokeWidth={2.25}
@@ -253,19 +316,19 @@ export const MapScene = memo(function MapScene({
                   strokeLinecap="butt"
                   markerEnd={marker(ARROW_NEUTRAL)}
                 />
-              )
-            return (
-              <path
-                key={key}
-                d={`M${d.seg[0]},${d.seg[1]} L${d.seg[2]},${d.seg[3]}`}
-                stroke={paint(d.predecessorId)}
-                strokeWidth={3}
-                strokeDasharray={d.dotted ? '0.1 6' : undefined}
-                markerEnd={marker(colorName(d.predecessorId) ?? ARROW_NEUTRAL)}
-              />
-            )
-          })}
-        </g>
+              ) : (
+                <path
+                  d={line}
+                  stroke={paint(d.predecessorId)}
+                  strokeWidth={3}
+                  strokeDasharray={d.dotted ? '0.1 6' : undefined}
+                  markerEnd={marker(colorName(d.predecessorId) ?? ARROW_NEUTRAL)}
+                />
+              )}
+              <path d={line} stroke="transparent" strokeWidth={edgeHitWidth(k)} pointerEvents="stroke" />
+            </g>
+          )
+        })}
       </g>
 
       {rootItem && layout.root && (
@@ -285,6 +348,23 @@ export const MapScene = memo(function MapScene({
       {layout.nodes.map(node)}
       {layout.branches.map((b) => pill(b.item, b.x, b.y, b.width))}
       {layout.frames.map((f) => pill(f.item, f.caption.x, f.caption.y, f.caption.width))}
+      {handles && !connect && (
+        <g>
+          {(['start', 'end'] as const).map((end) => (
+            <g
+              key={end}
+              data-handle={end}
+              data-handle-edge={selectedEdge}
+              transform={`translate(${handles[end].x} ${handles[end].y}) scale(${1 / k})`}
+              className="cursor-grab"
+            >
+              <title>{t(end === 'start' ? 'tree.edge.handle.start' : 'tree.edge.handle.end')}</title>
+              <circle r={7} className="fill-accent stroke-surface" strokeWidth={2} />
+              <circle r={14} fill="transparent" />
+            </g>
+          ))}
+        </g>
+      )}
     </>
   )
 })

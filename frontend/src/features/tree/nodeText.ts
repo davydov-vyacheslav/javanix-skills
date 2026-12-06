@@ -22,7 +22,7 @@ const STATE_KEY = {
 } as const satisfies Record<NodeState, Key>
 
 /** Names of the ancestors below the root, outermost first. */
-function pathOf(model: TreeModel, item: TreeItem): string {
+export function pathOf(model: TreeModel, item: TreeItem): string {
   const names: string[] = []
   let parent = item.parentId ? model.itemById(item.parentId) : undefined
   while (parent && parent.parentId !== null) {

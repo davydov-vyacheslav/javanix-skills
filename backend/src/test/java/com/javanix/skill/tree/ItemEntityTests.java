@@ -9,6 +9,7 @@ import com.javanix.skill.tree.item.ItemEntity;
 import com.javanix.skill.tree.item.Status;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -104,12 +105,12 @@ class ItemEntityTests {
     }
 
     @Test
-    void deadlineOfAClosedNodeCannotChangeButTitleAndDetailsCan() {
+    void terminalNodeIsFrozenButTitleAndDetailsCanChange() {
         var node = ItemEntity.node(UUID.randomUUID(), user, branch, "1 dan", LocalDate.of(2026, 5, 1), null, NOW);
         ReflectionTestUtils.setField(node, "status", Status.DONE);
 
-        assertThatThrownBy(() -> node.updateNode("t", LocalDate.of(2026, 6, 1), null, null, null, null, null, TODAY))
-                .isInstanceOf(InvalidRequestException.class);
+        assertCode(() -> node.updateNode("t", LocalDate.of(2026, 6, 1), null, null, null, null, null, TODAY),
+                "terminal_node_frozen");
         node.updateNode("renamed", LocalDate.of(2026, 5, 1), "notes", null, null, null, null, TODAY);
         assertThat(node.getTitle()).isEqualTo("renamed");
         assertThat(node.getDetails()).isEqualTo("notes");
@@ -149,7 +150,7 @@ class ItemEntityTests {
         var done = node();
         done.moveTo(Status.ACTIVE, null, TODAY);
         done.moveTo(Status.DONE, null, TODAY);
-        for (var to : Status.values()) {
+        for (var to : List.of(Status.NOT_STARTED, Status.DONE, Status.ARCHIVED)) {
             assertCode(() -> done.moveTo(to, null, TODAY), "invalid_transition");
         }
         assertCode(() -> branch.requireTransition(Status.ACTIVE), "invalid_transition");
@@ -177,19 +178,56 @@ class ItemEntityTests {
     }
 
     @Test
-    void closedNodeDatesAreCorrectedUnderTheSameChecks() {
+    void activeNodeStartDateIsCorrectedUnderTheChecks() {
+        var node = node();
+        node.moveTo(Status.ACTIVE, TODAY.minusDays(10), TODAY);
+
+        node.updateNode("t", null, null, TODAY.minusDays(5), null, null, null, TODAY);
+        assertThat(node.getStartedOn()).isEqualTo(TODAY.minusDays(5));
+        assertCode(() -> node.updateNode("t", null, null, TODAY.plusDays(1), null, null, null, TODAY), "invalid_date");
+        assertCode(() -> node.updateNode("t", null, null, null, TODAY, null, null, TODAY), "invalid_date");
+        assertThat(node.getStartedOn()).isEqualTo(TODAY.minusDays(5));
+    }
+
+    @Test
+    void terminalDatesAreFrozenUnlessResentUnchanged() {
         var node = node();
         node.moveTo(Status.ACTIVE, TODAY.minusDays(10), TODAY);
         node.moveTo(Status.DONE, TODAY.minusDays(2), TODAY);
 
-        node.updateNode("t", null, null, TODAY.minusDays(5), TODAY.minusDays(4), null, null, TODAY);
-        assertThat(node.getStartedOn()).isEqualTo(TODAY.minusDays(5));
-        assertThat(node.getCompletedOn()).isEqualTo(TODAY.minusDays(4));
-        assertThat(node.getStatus()).isEqualTo(Status.DONE);
+        node.updateNode("t", null, null, TODAY.minusDays(10), TODAY.minusDays(2), null, null, TODAY);
+        assertCode(() -> node.updateNode("t", null, null, TODAY.minusDays(5), null, null, null, TODAY),
+                "terminal_node_frozen");
+        assertCode(() -> node.updateNode("t", null, null, null, TODAY.minusDays(1), null, null, TODAY),
+                "terminal_node_frozen");
+        assertCode(() -> node.updateNode("t", null, null, null, null, TODAY.minusDays(3), null, TODAY),
+                "terminal_node_frozen");
+        assertThat(node.getCompletedOn()).isEqualTo(TODAY.minusDays(2));
+    }
 
-        assertCode(() -> node.updateNode("t", null, null, null, TODAY.plusDays(1), null, null, TODAY), "invalid_date");
-        assertCode(() -> node.updateNode("t", null, null, null, TODAY.minusDays(6), null, null, TODAY), "invalid_date");
-        assertCode(() -> node.updateNode("t", null, null, TODAY.minusDays(1), null, null, null, TODAY), "invalid_date");
-        assertThat(node.getCompletedOn()).isEqualTo(TODAY.minusDays(4));
+    @Test
+    void reopenKeepsTheStartAndClearsTheClosingDate() {
+        for (var to : List.of(Status.DONE, Status.ARCHIVED)) {
+            var node = node();
+            node.moveTo(Status.ACTIVE, TODAY.minusDays(10), TODAY);
+            node.moveTo(to, TODAY.minusDays(2), TODAY);
+
+            node.moveTo(Status.ACTIVE, null, TODAY);
+
+            assertThat(node.getStatus()).isEqualTo(Status.ACTIVE);
+            assertThat(node.getStartedOn()).isEqualTo(TODAY.minusDays(10));
+            assertThat(node.getCompletedOn()).isNull();
+            assertThat(node.getArchivedOn()).isNull();
+        }
+    }
+
+    @Test
+    void reopenTakesNoDate() {
+        var node = node();
+        node.moveTo(Status.ACTIVE, null, TODAY);
+        node.moveTo(Status.DONE, null, TODAY);
+
+        assertThatThrownBy(() -> node.moveTo(Status.ACTIVE, TODAY, TODAY)).isInstanceOf(InvalidRequestException.class);
+        assertThat(node.getStatus()).isEqualTo(Status.DONE);
     }
 }

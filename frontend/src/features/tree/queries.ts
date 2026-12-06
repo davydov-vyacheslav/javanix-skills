@@ -22,9 +22,10 @@ function unwrap<T>({ data, error }: { data?: T; error?: unknown }): T {
   return data as T
 }
 
-export function useTree() {
+export function useTree(enabled = true) {
   return useQuery({
     queryKey: TREE_KEY,
+    enabled,
     queryFn: async () => unwrap(await api.GET('/api/v1/tree')),
   })
 }
@@ -64,14 +65,29 @@ export const useTransitionNode = () =>
 export const useCreateEdge = () =>
   useTreeMutation(async (body: Edge) => unwrap(await api.POST('/api/v1/edges', { body })))
 
-export const useDeleteEdge = () =>
-  useTreeMutation(async ({ predecessorId, successorId }: Edge) =>
-    unwrap(
-      await api.DELETE('/api/v1/edges/{predecessorId}/{successorId}', {
-        params: { path: { predecessorId, successorId } },
-      }),
-    ),
+const deleteEdgeRequest = async ({ predecessorId, successorId }: Edge) =>
+  unwrap(
+    await api.DELETE('/api/v1/edges/{predecessorId}/{successorId}', {
+      params: { path: { predecessorId, successorId } },
+    }),
   )
+
+export const useDeleteEdge = () => useTreeMutation(deleteEdgeRequest)
+
+/**
+ * Rewiring: edges have no update endpoint, so the new edge is added first and the old one removed. If the removal is
+ * refused the added edge is removed again, so no stray edge stays, and the refusal is thrown.
+ */
+export const useMoveEdge = () =>
+  useTreeMutation(async ({ add, remove }: { add: Edge; remove: Edge }) => {
+    unwrap(await api.POST('/api/v1/edges', { body: add }))
+    try {
+      await deleteEdgeRequest(remove)
+    } catch (e) {
+      await deleteEdgeRequest(add).catch(() => undefined)
+      throw e
+    }
+  })
 
 export const useDeleteItems = () =>
   useTreeMutation(async (body: DeleteItems) => unwrap(await api.POST('/api/v1/items:delete', { body })))

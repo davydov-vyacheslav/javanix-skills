@@ -301,8 +301,8 @@ The system SHALL translate every tree problem code (`invalid_transition`, `prede
 - THEN the generic translated message is shown
 
 ## Known gaps
-Accepted deviations from the requirements above, recorded when `tree-map` closed.
+Accepted deviations from the requirements above. Change `ux-rework` (package 2) supersedes the filter part of "Map camera and filter" and the panel requirements; its delta carries the current list, summarised here.
 - No peek detent: below 1024px the detail is the existing modal sheet (up to 85% of the viewport height), not a peek plus expanded sheet; it also serves 640 to 1023px. Phone polish is deferred to the phase after deploy.
-- Selecting an item of a hidden branch from the URL (a filter is active and `?node=` or `?group=` leads into another branch) closes the panel instead of resetting the filter; only selections made inside the app reset it to `All`.
 - The initial fit ignores the panel or sheet: the map is fitted to the whole viewport and only a selected item is revealed clear of the sheet.
-- Accessibility trade-off and open risk: the Outline was dropped, so there is no list overview of the whole tree for a screen reader user (keyboard navigation and the panel's `Depends on` and `Unlocks` rows only). Re-open and add a visually hidden mirror list if testing with a screen reader fails.
+- The branch list is a drawer below 1024px, a column from it; the camera glide is a CSS transform transition. The context menu is a plain popover (no typeahead). Long press, the Menu key and screen readers are tested in jsdom only, real devices are needed.
+- Accessibility trade-off and open risk: the Outline was dropped, so there is no list overview of the whole tree for a screen reader user (the branch list, "Contains" lists, breadcrumbs, keyboard navigation and the panel's `Depends on` and `Unlocks` rows only). Re-open and add a visually hidden mirror list if testing with a screen reader fails.

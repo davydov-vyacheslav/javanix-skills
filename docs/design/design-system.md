@@ -14,6 +14,12 @@ Colours are CSS variables on `:root`, redefined under `prefers-color-scheme: dar
 | line | #d4d4dc | #38383a |
 | accent / accent-fg | #0a5cd6 / #ffffff | #5aa9ff / #00162e |
 | danger / danger-fg | #c0201a / #ffffff | #ff6b61 / #2a0000 |
+| success | #166534 | #4ade80 |
+| surface-2, accent-soft | #e9e9ee, #dde8f9 | #2c2c2e, #25303e |
+
+`success` is the green of adding (text, border and a 10% tint on hover, never a fill): 7.1:1 on `surface` in light and 9.8:1 in dark, and 6.1:1 and 8.0:1 on its own 10% tint. `danger` is used the same way for deleting (5.2:1 and 5.3:1 on its tint). Colour is never the only cue: the icon and the label stay. `surface-2` and `accent-soft` are exposed to Tailwind as `bg-surface-2` and `bg-accent-soft`.
+
+Hover and pressed: a button, row or link changes its background only, to `surface-2` (neutral and menu rows), `accent-soft` (accent links) or the 10% tint of its tone, with Tailwind's `hover:` (which is already gated by `@media (hover: hover)`, like the widgets' rows) and `active:` for the finger. Nothing depends on hover and it never sticks on touch; the focus ring stays as is. Disabled buttons do not react (`enabled:`).
 
 Typography: system font stack, 16px base (inputs never below 16px, so iOS does not zoom), headings 1.25-1.5rem semibold. Radius 12px for groups and buttons, 1px `line` borders, no shadows.
 

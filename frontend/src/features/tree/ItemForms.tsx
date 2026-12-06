@@ -1,10 +1,12 @@
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import { errorKey } from '../../api/problems'
 import { Dialog } from '@javanix-portal/widgets'
 import { FormFooter, fieldClass } from '../../components/formFields'
 import { buttonClass } from '../../components/Section'
 import { useT } from '../../i18n'
+import { ColourPicker } from './BranchDialogs'
 import { NameField } from './NameField'
+import { isBranchColor } from './palette'
 import type { TreeModel } from './model'
 import { Picker } from './Picker'
 import { useCreateGroup, useCreateNode, useUpdateGroup, useUpdateNode, type TreeItem } from './queries'
@@ -12,11 +14,11 @@ import { useCreateGroup, useCreateNode, useUpdateGroup, useUpdateNode, type Tree
 const DETAILS_MAX = 10000
 
 /** Runs a submit and keeps the dialog open with the translated message when it fails. */
-function useSubmit(run: () => Promise<void>) {
+export function useSubmit(run: () => Promise<void>) {
   const t = useT()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const submit = async (event: FormEvent) => {
+  const submit = async (event: Pick<Event, 'preventDefault'>) => {
     event.preventDefault()
     setBusy(true)
     setError(null)
@@ -140,6 +142,8 @@ export function EditDialog({ item, onDone, onClose }: EditProps) {
   const [title, setTitle] = useState(item.title)
   const [deadline, setDeadline] = useState(item.deadline ?? '')
   const [details, setDetails] = useState(item.details ?? '')
+  // only a branch has a colour (everything below inherits it); the edit form is the one place to change it
+  const [color, setColor] = useState(item.color)
   const updateNode = useUpdateNode()
   const updateGroup = useUpdateGroup()
   const { busy, error, submit } = useSubmit(async () => {
@@ -152,7 +156,13 @@ export function EditDialog({ item, onDone, onClose }: EditProps) {
         details: details || undefined,
         version: item.version,
       })
-    else await updateGroup.mutateAsync({ id: item.id, title: name, version: item.version })
+    else
+      await updateGroup.mutateAsync({
+        id: item.id,
+        title: name,
+        color: isBranchColor(color) ? color : undefined,
+        version: item.version,
+      })
     onDone(name)
   })
 
@@ -160,6 +170,12 @@ export function EditDialog({ item, onDone, onClose }: EditProps) {
     <Dialog title={t('tree.edit.title', { title: item.title })} onClose={onClose}>
       <form onSubmit={(e) => void submit(e)}>
         <NameField value={title} onChange={setTitle} invalid={error !== null} />
+        {isBranchColor(color) && (
+          <div className="mt-3">
+            {t('tree.colour')}
+            <ColourPicker value={color} onChange={setColor} />
+          </div>
+        )}
         {isNode && (
           <>
             {!closed && (

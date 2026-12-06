@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { sampleTree } from '../../test/mockApi'
-import { buildModel } from './model'
+import { buildModel, edgeKey, edgeOf } from './model'
 import type { TreeItem } from './queries'
 
 const tree = sampleTree()
@@ -40,12 +40,10 @@ describe('model', () => {
     expect(model.successors(get('B1'))).toEqual([])
   })
 
-  it('finds the entry edge and counts incoming edges', () => {
+  it('finds the entry edge', () => {
     expect(model.entryEdge(get('5 km'))?.predecessorId).toBe(get('Running').id)
     expect(model.entryEdge(get('Diction'))?.predecessorId).toBe(get('Soft skills').id)
     expect(model.entryEdge(get('10 km'))).toBeUndefined()
-    expect(model.incomingCount(get('5 km'))).toBe(1)
-    expect(model.incomingCount(get('B1'))).toBe(1)
   })
 
   it('collects what a deletion takes along: group contents and transitive successors', () => {
@@ -64,5 +62,20 @@ describe('model', () => {
   it('copes with a tree that has no root yet', () => {
     const empty = buildModel({ items: [], edges: [] })
     expect(empty.branches).toEqual([])
+  })
+})
+
+describe('edgeOf', () => {
+  const id = (title: string) => get(title).id
+
+  it('finds a task-to-task edge by its key and nothing else', () => {
+    const found = edgeOf(model, edgeKey({ predecessorId: id('5 km'), successorId: id('10 km') }))
+    expect(found?.from.title).toBe('5 km')
+    expect(found?.to.title).toBe('10 km')
+    // the reverse, an entry edge from a group, an unknown id and garbage
+    expect(edgeOf(model, `${id('10 km')},${id('5 km')}`)).toBeUndefined()
+    expect(edgeOf(model, `${id('Running')},${id('5 km')}`)).toBeUndefined()
+    expect(edgeOf(model, `nope,${id('5 km')}`)).toBeUndefined()
+    expect(edgeOf(model, 'x')).toBeUndefined()
   })
 })

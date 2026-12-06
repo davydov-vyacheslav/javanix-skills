@@ -104,6 +104,42 @@ class ItemApiTests {
     }
 
     @Test
+    void successorChainIsTypedNodeByNodeEachWithOneEdge() {
+        var user = users.create();
+        var group = group(user, branch(user, "red"));
+        var first = node(user, group, "").expect(201).<String>json("$.id");
+
+        var second = node(user, group, ",\"predecessorIds\":[\"%s\"]".formatted(first));
+        second.expect(201);
+        var third = node(user, group, ",\"predecessorIds\":[\"%s\"]".formatted(second.<String>json("$.id")))
+                .expect(201).<String>json("$.id");
+
+        var tree = api.as(user).get("/api/v1/tree");
+        assertThat(first(tree, third, "status")).isEqualTo("not_started");
+        assertThat(first(tree, third, "parentId")).isEqualTo(group);
+        assertThat(tree.<List<?>>json("$.edges")).hasSize(3);
+    }
+
+    @Test
+    void rejectedSuccessorLeavesNoNodeBehind() {
+        var f = users.two();
+        var group = group(f.a(), branch(f.a(), "red"));
+        var own = node(f.a(), group, "").expect(201).<String>json("$.id");
+        var foreignGroup = group(f.b(), branch(f.b(), "red"));
+        var foreign = node(f.b(), foreignGroup, "").expect(201).<String>json("$.id");
+        var before = api.as(f.a()).get("/api/v1/tree");
+
+        // the second predecessor is foreign: the whole request is a 404 and the first edge is not kept
+        node(f.a(), group, ",\"predecessorIds\":[\"%s\",\"%s\"]".formatted(own, foreign)).expectNotFound();
+        post(f.a(), "/api/v1/nodes", "{\"id\":\"%s\",\"parentId\":\"%s\",\"title\":\"%s\",\"predecessorIds\":[\"%s\"]}"
+                .formatted(UUID.randomUUID(), group, "a".repeat(21), own)).expectProblem(400, "validation");
+
+        var after = api.as(f.a()).get("/api/v1/tree");
+        assertThat(after.<List<?>>json("$.items")).hasSameSizeAs(before.<List<?>>json("$.items"));
+        assertThat(after.<List<?>>json("$.edges")).hasSameSizeAs(before.<List<?>>json("$.edges"));
+    }
+
+    @Test
     void predecessorMustBeANodeOfTheUser() {
         var f = users.two();
         var group = group(f.a(), branch(f.a(), "red"));

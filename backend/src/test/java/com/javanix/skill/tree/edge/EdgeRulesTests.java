@@ -76,19 +76,6 @@ class EdgeRulesTests {
     }
 
     @Test
-    void historyEdgesBetweenClosedNodesCannotBeRemoved() {
-        for (var p : List.of(Status.DONE, Status.ARCHIVED)) {
-            for (var s : List.of(Status.DONE, Status.ARCHIVED)) {
-                assertThatThrownBy(() -> EdgeRules.checkRemovable(node(p), node(s)))
-                        .isInstanceOfSatisfying(RuleViolationException.class,
-                                e -> assertThat(e.code()).isEqualTo("edge_violates_invariant"));
-            }
-        }
-        assertThatCode(() -> EdgeRules.checkRemovable(node(Status.DONE), node(Status.ACTIVE))).doesNotThrowAnyException();
-        assertThatCode(() -> EdgeRules.checkRemovable(branch, node(Status.DONE))).doesNotThrowAnyException();
-    }
-
-    @Test
     void reachesFollowsEdgesAndDetectsCycles() {
         var a = UUID.randomUUID();
         var b = UUID.randomUUID();

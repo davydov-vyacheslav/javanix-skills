@@ -1,7 +1,8 @@
 import { useEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react'
 import { todayIn } from '../../i18n/format'
 import { navigate, useLocation } from '../../router'
-import type { TreeItem } from './queries'
+import { edgeKey } from './model'
+import type { Edge, TreeItem } from './queries'
 
 const WIDE = 1024
 
@@ -53,16 +54,22 @@ export function useAnnouncer(): [string, (message: string) => void] {
   ]
 }
 
-/** Selection lives in the URL: `/?node=<id>` or `/?group=<id>`; switching while open replaces the entry, so Back closes. */
-export function useSelection(): [string | null, (item: TreeItem | null) => void] {
+/**
+ * Selection lives in the URL: `/?node=<id>`, `/?group=<id>` or `/?edge=<predecessor>,<successor>` (an edge has no id);
+ * one at a time. Switching while something is open replaces the entry, so Back closes.
+ */
+export function useSelection() {
   const { search } = useLocation()
-  const selectedId = search.get('node') ?? search.get('group')
-  return [
-    selectedId,
-    (item) =>
-      navigate(
-        item ? `/?${item.kind === 'node' ? 'node' : 'group'}=${item.id}` : '/',
-        item === null || selectedId !== null,
-      ),
-  ]
+  const itemId = search.get('node') ?? search.get('group')
+  const edge = itemId ? null : search.get('edge')
+  const open = itemId !== null || edge !== null
+  return {
+    itemId,
+    /** `predecessor,successor` of the selected edge (see `edgeKey`); it may no longer exist. */
+    edge,
+    selectItem: (item: TreeItem | null) =>
+      navigate(item ? `/?${item.kind === 'node' ? 'node' : 'group'}=${item.id}` : '/', item === null || open),
+    selectEdge: (selected: Edge | null) =>
+      navigate(selected ? `/?edge=${edgeKey(selected)}` : '/', selected === null || open),
+  }
 }

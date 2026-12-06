@@ -79,7 +79,7 @@ Status transitions
 Edge changes
 - Creating an edge that violates the invariant is rejected (e.g. an unfinished predecessor cannot be added to an `active` node). `done -> done` edges are allowed (history correction).
 - Rewiring = add the new edge, then remove the old one.
-- An edge may be removed only if the successor still has an alternative path to the root: no orphan node groups may appear. Edges between closed nodes are history and are not removed.
+- An edge between tasks may be removed always, whatever the statuses of its ends (an accidental `done -> done` edge can be undone). The path to the root is the stored entry edge from the node's parent group: when the removed edge was the node's last incoming edge, the server restores that entry edge, so the node becomes an entry node again (an `active` node stays `active`). Only the entry edge itself, when it is the last incoming edge, is not removable (409 `last_incoming_edge`): removing it would put it back. Removal cannot violate the edge invariant.
 
 Deletion
 - A node without successors can be deleted; its edges go with it. Several nodes can be deleted in one request (validated and applied atomically as a whole).

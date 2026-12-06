@@ -1,0 +1,32 @@
+# Changelog
+
+The version of a release is its git tag (`vX.Y.Z`); the history before `v0.1.0` is in git.
+
+## [0.2.0]
+
+The tree screen rework (change `ux-rework`, `docs/openspec/changes/ux-rework/`): navigation, panels, menus and graph editing, and four new domain rules.
+
+### Added
+- Navigation: in the shell sidebar the root is the topmost flat entry, then one entry per branch (colour dot, name, count of active tasks, overdue spoken for assistive technology), then Settings. It replaces the "Skill Tree" entry and the branch filter chips. A click moves the camera (animated, reduced motion respected) and selects. Where the shell is not shown (below 768 by 480) the branch list stays as a drawer.
+- Breadcrumbs over the map (root > branch > group > item), each crumb moves the camera.
+- Root, branch and group panels list their children one level down ("Contains"); the root panel has an "In progress" block (overdue first, then by deadline). Predecessors and successors of a task are links.
+- Context menus for root, branch, group, task and arrow: right click, long press, the Menu key or Shift+F10. Opening a menu selects the object (on a phone it only rings it, the sheet would cover the map).
+- Dependencies are selectable: a click on an arrow selects it (`?edge=<predecessor>,<successor>`, restored on reload). Its panel shows From and To as links and Delete; its menu shows "From A to B" and Delete. The two ends of the selected arrow can be dragged to another task (rewiring: the new edge is added first, the old one removed, the new one is taken back if the removal fails).
+- Linking tasks by dragging from a task onto another (a hold of about 400 ms first on touch); dropping on empty space opens the new-task form bound to the source.
+- "New dependent task": creates a task and its edge in one request. "Create" closes the dialog, "Create and add next" keeps it open with the new task as the next source, so a chain is typed in a row.
+- Reopen: a `done` or `archived` task goes back to `active` while none of its successors has started (`started_on` kept, `closed_on` cleared); otherwise 409 `reopen_blocked_by_successors` names the blocking successors. The action sits in the panel and in the menu, disabled with the reason shown.
+- Login page: a faded, read-only preview of the sample tree behind the card (static client fixture, lazy chunk, hidden from assistive technology, off with reduced transparency).
+- Site icon (`frontend/public/favicon.svg`, from the brand mark, dark mode aware).
+- Hover feedback on links, rows and buttons (there was none), and a `success` colour token for add actions.
+
+### Changed
+- A finished task (`done`, `archived`) keeps its dates: a changed deadline, start or close date is 409 `terminal_node_frozen` (before: 400 for the deadline). The deadline field is hidden when editing a closed task; to correct a date, reopen, edit, close again. The date-correction dialog is gone.
+- Removing an edge between tasks has no condition any more, closed ends included (an edge added by mistake between finished tasks can be undone). When it is the last incoming edge of the task, the server puts back the entry edge from its parent group in the same transaction, so the task never loses its way to the root. `last_incoming_edge` now answers only for removing that entry edge when it is the last one.
+- Detail panels share one layout: the kind of the object is a tooltip on its icon (with an accessible name) instead of text; the parent link and the "..." button are gone (breadcrumbs and the context menu replace them); the close button is smaller (the hit area is still 44 px); Delete is red and the add actions are green; Start, Done, Archive and Reopen are icon-only with a tooltip.
+- A branch's name and colour are edited in one Edit dialog; the colour no longer shows in the view of a branch or group. The Rename and Change colour dialogs are gone.
+
+### Fixed
+- The context menu of the selected arrow did not open: the handles of the selected arrow sit on top of it and cover most of a short one, and a right click (or ctrl-click) on a handle started a drag instead. Only the primary button drags an end now, and a click on a handle counts as a click on its arrow.
+
+### Documentation
+- `CLAUDE.md`: node status chain (reopen), status transitions and edge changes rewritten to the rules above; the delta specs and the task list of `ux-rework` carry the scenarios and the open items (real-device touch, handle size, screen readers, the ux review).

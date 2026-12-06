@@ -133,7 +133,7 @@ class ConcurrencyTests {
     }
 
     @Test
-    void removingTwoIncomingEdgesRacingCannotOrphanTheNode() {
+    void removingTwoIncomingEdgesRacingNeverOrphansTheNode() {
         var user = users.create();
         var kit = new TreeKit(api);
         var group = kit.group(user);
@@ -144,7 +144,8 @@ class ConcurrencyTests {
         var results = raceBehindTheTreeLock(user, () -> kit.removeEdge(user, group, node),
                 () -> kit.removeEdge(user, a, node));
 
-        assertThat(results.stream().map(r -> r.raw().getStatus())).containsExactlyInAnyOrder(204, 409);
+        // either order is fine: a task edge removed last re-adds the entry edge (204), the entry edge removed last stays (409)
+        assertThat(results.stream().map(r -> r.raw().getStatus())).contains(204).isSubsetOf(204, 409);
         assertThat(kit.predecessorsOf(user, node)).hasSize(1);
     }
 }

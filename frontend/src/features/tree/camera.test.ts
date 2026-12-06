@@ -20,7 +20,7 @@ describe('camera', () => {
     const soft = B.branch('Мʼякі навички спілкув', 'blue')
     B.seg(B.group(soft, 'Іноземні мови світу'), ['Базовий рівень мови', 'Просунутий рівень'], null, 'da')
     B.node(soft, 'Публічні виступи перед')
-    const layout = layoutRadial(buildModel(B.tree()), null)
+    const layout = layoutRadial(buildModel(B.tree()))
     const c = fitCam(layout, phone)
     const sx = (x: number) => c.x + x * c.k
     const sy = (y: number) => c.y + y * c.k
@@ -52,9 +52,9 @@ describe('camera', () => {
   })
 
   it('never zooms a tiny map past the fit limit, nor a huge one below the minimum', () => {
-    const tiny = layoutRadial(buildModel(treeBuilder().tree()), null)
+    const tiny = layoutRadial(buildModel(treeBuilder().tree()))
     expect(fitCam(tiny, size).k).toBe(1.6)
-    const demo = layoutRadial(buildModel(demoTree()), null)
+    const demo = layoutRadial(buildModel(demoTree()))
     expect(fitCam(demo, { w: 20, h: 80 }).k).toBe(ZOOM_MIN)
   })
 

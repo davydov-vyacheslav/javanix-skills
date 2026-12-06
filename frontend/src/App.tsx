@@ -42,7 +42,7 @@ function SignedIn({
     if (!known) navigate('/', true)
   }, [known])
   return (
-    <Shell name={name} avatarUrl={avatarUrl}>
+    <Shell name={name} avatarUrl={avatarUrl} timeZone={settings?.timezone}>
       {path === '/settings' ? (
         <SettingsPage name={name} avatarUrl={avatarUrl} settings={settings} settingsError={settingsError} />
       ) : (

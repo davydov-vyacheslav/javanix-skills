@@ -19,7 +19,7 @@ interface Props {
   onClose: () => void
 }
 
-/** Searchable list of tasks grouped by branch; the one way to choose a node for a dependency. */
+/** Searchable list of tasks grouped by branch; the way to choose an existing task as a dependency. */
 export function Picker({ title, model, candidates, onPick, onClose }: Props) {
   const t = useT()
   const [filter, setFilter] = useState('')
@@ -69,7 +69,7 @@ export function Picker({ title, model, candidates, onPick, onClose }: Props) {
                 <button
                   type="button"
                   disabled={busy}
-                  className="flex min-h-11 w-full items-center gap-2 py-1 text-left"
+                  className="hover:bg-surface-2 active:bg-surface-2 flex min-h-11 w-full items-center gap-2 rounded-lg px-1 py-1 text-left"
                   onClick={() => void pick(node)}
                 >
                   <span className="min-w-0 flex-1 break-words">{node.title}</span>

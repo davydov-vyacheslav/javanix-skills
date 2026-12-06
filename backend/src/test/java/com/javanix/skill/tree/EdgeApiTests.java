@@ -117,21 +117,82 @@ class EdgeApiTests {
         kit().edge(user, a, b).expect(201);
         kit().removeEdge(user, group, b).expect(204);
         assertThat(kit().predecessorsOf(user, b)).containsExactly(a);
-        kit().removeEdge(user, a, b).expectProblem(409, "last_incoming_edge");
         kit().edge(user, group, b).expect(201);
         kit().removeEdge(user, a, b).expect(204);
+        assertThat(kit().predecessorsOf(user, b)).containsExactly(group);
     }
 
     @Test
-    void edgeBetweenClosedNodesIsHistory() {
+    void removingTheLastTaskEdgeMakesTheNodeAnEntryNodeAgain() {
+        var user = users.create();
+        var group = kit().group(user);
+        var a = kit().node(user, group);
+        var b = kit().node(user, group, a);
+        assertThat(kit().predecessorsOf(user, b)).containsExactly(a);
+
+        kit().removeEdge(user, a, b).expect(204);
+
+        assertThat(kit().predecessorsOf(user, b)).containsExactly(group);
+        kit().removeEdge(user, group, b).expectProblem(409, "last_incoming_edge");
+    }
+
+    @Test
+    void activeSuccessorLosingItsOnlyPredecessorStaysActiveAndBecomesEntry() {
+        var user = users.create();
+        var group = kit().group(user);
+        var a = kit().done(user, group);
+        var b = kit().node(user, group, a);
+        kit().transition(user, b, "active", null).expect(200);
+
+        kit().removeEdge(user, a, b).expect(204);
+
+        assertThat(kit().predecessorsOf(user, b)).containsExactly(group);
+        api.as(user).get("/api/v1/tree").<List<String>>json("$.items[?(@.id == '%s')].status".formatted(b))
+                .forEach(s -> assertThat(s).isEqualTo("active"));
+    }
+
+    @Test
+    void rewiringKeepsTheNewEdgeWhenTheOldOneIsRemoved() {
+        var user = users.create();
+        var group = kit().group(user);
+        var a = kit().done(user, group);
+        var c = kit().done(user, group);
+        var b = kit().node(user, group, a);
+
+        kit().edge(user, c, b).expect(201);
+        kit().removeEdge(user, a, b).expect(204);
+
+        assertThat(kit().predecessorsOf(user, b)).containsExactly(c);
+    }
+
+    @Test
+    void edgeBetweenClosedNodesCanBeRemoved() {
         var user = users.create();
         var group = kit().group(user);
         var first = kit().done(user, group);
         var second = kit().done(user, group, first);
-        kit().edge(user, group, second).expect(201);
 
-        kit().removeEdge(user, first, second).expectProblem(409, "edge_violates_invariant");
-        kit().removeEdge(user, group, second).expect(204);
+        kit().removeEdge(user, first, second).expect(204);
+
+        assertThat(kit().predecessorsOf(user, second)).containsExactly(group);
+    }
+
+    @Test
+    void edgeFromADoneNodeToAnArchivedOrOpenNodeCanBeRemoved() {
+        var user = users.create();
+        var group = kit().group(user);
+        var done = kit().done(user, group);
+        var archived = kit().node(user, group, done);
+        kit().transition(user, archived, "active", null).expect(200);
+        kit().transition(user, archived, "archived", null).expect(200);
+        var open = kit().node(user, group, done);
+        kit().edge(user, group, open).expect(201);
+
+        kit().removeEdge(user, done, archived).expect(204);
+        kit().removeEdge(user, done, open).expect(204);
+
+        assertThat(kit().predecessorsOf(user, archived)).containsExactly(group);
+        assertThat(kit().predecessorsOf(user, open)).containsExactly(group);
     }
 
     @Test
@@ -143,6 +204,9 @@ class EdgeApiTests {
 
         kit().removeEdge(user, a, b).expectNotFound();
         kit().removeEdge(user, UUID.randomUUID().toString(), b).expectNotFound();
+        kit().edge(user, a, b).expect(201);
+        kit().removeEdge(user, a, b).expect(204);
+        kit().removeEdge(user, a, b).expectNotFound();
     }
 
     @Test
@@ -158,6 +222,8 @@ class EdgeApiTests {
         kit().edge(f.b(), a, b).expectNotFound();
         kit().edge(f.b(), a, own).expectNotFound();
         kit().edge(f.b(), own, b).expectNotFound();
+        kit().removeEdge(f.b(), a, b).expectNotFound();
+        assertThat(kit().predecessorsOf(f.a(), b)).contains(a);
         kit().removeEdge(f.b(), a, b).expectNotFound();
         kit().removeEdge(f.b(), group, b).expectNotFound();
         assertThat(kit().predecessorsOf(f.a(), b)).containsExactlyInAnyOrder(group, a);

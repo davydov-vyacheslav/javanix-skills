@@ -107,7 +107,8 @@ class TransitionApiTests {
         var archived = kit().node(user, group);
         kit().transition(user, archived, "active", null).expect(200);
         kit().transition(user, archived, "archived", null).expect(200);
-        for (var to : List.of("active", "done", "archived")) {
+        // the only way out of a terminal status is the reopen (ReopenApiTests)
+        for (var to : List.of("done", "archived")) {
             kit().transition(user, done, to, null).expectProblem(409, "invalid_transition");
             kit().transition(user, archived, to, null).expectProblem(409, "invalid_transition");
         }
@@ -155,28 +156,29 @@ class TransitionApiTests {
     }
 
     @Test
-    void closedNodeDatesCanBeCorrectedButNotTheDeadline() {
+    void activeNodeStartCanBeCorrectedAndTerminalDatesAreFrozen() {
         var user = users.create();
         var node = kit().node(user, kit().group(user));
         var start = LocalDate.now(ZoneOffset.UTC).minusDays(10);
         kit().transition(user, node, "active", start.toString()).expect(200);
-        kit().transition(user, node, "done", null).expect(200);
         var path = "/api/v1/nodes/" + node;
 
-        var corrected = api.as(user).patch(path, "{\"title\":\"x\",\"completedOn\":\"%s\"}".formatted(start.plusDays(2)))
+        var corrected = api.as(user).patch(path, "{\"title\":\"x\",\"startedOn\":\"%s\"}".formatted(start.plusDays(2)))
                 .expect(200);
-        assertThat(corrected.<String>json("$.completedOn")).isEqualTo(start.plusDays(2).toString());
-        assertThat(corrected.<String>json("$.status")).isEqualTo("done");
-        api.as(user).patch(path, "{\"title\":\"x\",\"completedOn\":\"%s\"}".formatted(start.minusDays(1)))
+        assertThat(corrected.<String>json("$.startedOn")).isEqualTo(start.plusDays(2).toString());
+        api.as(user).patch(path, "{\"title\":\"x\",\"startedOn\":\"%s\"}".formatted(start.plusDays(40)))
                 .expectProblem(409, "invalid_date");
-        api.as(user).patch(path, "{\"title\":\"x\",\"completedOn\":\"%s\"}".formatted(start.plusDays(40)))
-                .expectProblem(409, "invalid_date");
-        api.as(user).patch(path, "{\"title\":\"x\",\"startedOn\":\"%s\"}".formatted(start.plusDays(3)))
-                .expectProblem(409, "invalid_date");
-        api.as(user).patch(path, "{\"title\":\"x\",\"archivedOn\":\"%s\"}".formatted(start)).expectProblem(409, "invalid_date");
-        api.as(user).patch(path, "{\"title\":\"x\",\"deadline\":\"2030-01-01\"}").expectProblem(400, "validation");
+        api.as(user).patch(path, "{\"title\":\"x\",\"completedOn\":\"%s\"}".formatted(start)).expectProblem(409, "invalid_date");
+        kit().transition(user, node, "done", null).expect(200);
+        // frozen: a changed date or deadline, but the stored values may be resent
+        api.as(user).patch(path, "{\"title\":\"x\",\"completedOn\":\"%s\"}".formatted(start.plusDays(3)))
+                .expectProblem(409, "terminal_node_frozen");
+        api.as(user).patch(path, "{\"title\":\"x\",\"startedOn\":\"%s\"}".formatted(start))
+                .expectProblem(409, "terminal_node_frozen");
+        api.as(user).patch(path, "{\"title\":\"x\",\"deadline\":\"2030-01-01\"}").expectProblem(409, "terminal_node_frozen");
+        api.as(user).patch(path, "{\"title\":\"y\",\"startedOn\":\"%s\"}".formatted(start.plusDays(2))).expect(200);
         var tree = api.as(user).get("/api/v1/tree");
-        assertThat(tree.<List<String>>json("$.items[?(@.id == '%s')].completedOn".formatted(node)))
+        assertThat(tree.<List<String>>json("$.items[?(@.id == '%s')].startedOn".formatted(node)))
                 .containsExactly(start.plusDays(2).toString());
     }
 

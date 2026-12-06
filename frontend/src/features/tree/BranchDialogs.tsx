@@ -5,11 +5,11 @@ import { FormFooter } from '../../components/formFields'
 import { useT } from '../../i18n'
 import { NameField } from './NameField'
 import type { TreeModel } from './model'
-import { BRANCH_COLORS, BRANCH_VAR, isBranchColor } from './palette'
-import { useCreateGroup, useUpdateGroup, type BranchColor, type TreeItem } from './queries'
+import { BRANCH_COLORS, BRANCH_VAR } from './palette'
+import { useCreateGroup, type BranchColor } from './queries'
 
 /** Eight swatches as native radio buttons: one tab stop, arrow keys, the colour name as the accessible name. */
-function ColourPicker({
+export function ColourPicker({
   value,
   onChange,
   focusSelected,
@@ -107,44 +107,6 @@ export function AddBranchDialog({ model, onDone, onClose }: AddProps) {
           submitLabel={t('tree.create')}
           onCancel={onClose}
         />
-      </form>
-    </Dialog>
-  )
-}
-
-interface ColourProps {
-  branch: TreeItem
-  onDone: (title: string) => void
-  onClose: () => void
-}
-
-/** Recolour a branch; everything below it follows (the colour is only stored on the branch). */
-export function ColourDialog({ branch, onDone, onClose }: ColourProps) {
-  const t = useT()
-  const [color, setColor] = useState(() => (isBranchColor(branch.color) ? branch.color : BRANCH_COLORS[0]!))
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const updateGroup = useUpdateGroup()
-
-  const submit = async (event: FormEvent) => {
-    event.preventDefault()
-    setBusy(true)
-    setError(null)
-    try {
-      await updateGroup.mutateAsync({ id: branch.id, color, version: branch.version })
-      onDone(branch.title)
-    } catch (e) {
-      setError(t(errorKey(e)))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <Dialog title={t('tree.colour.title', { title: branch.title })} onClose={onClose}>
-      <form onSubmit={(e) => void submit(e)}>
-        <ColourPicker value={color} onChange={setColor} focusSelected />
-        <FormFooter error={error} busy={busy} submitLabel={t('tree.save')} onCancel={onClose} />
       </form>
     </Dialog>
   )

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ApiError, errorKey } from '../../api/problems'
 import { Dialog } from '@javanix-portal/widgets'
 import { FormFooter, fieldClass } from '../../components/formFields'
@@ -14,16 +14,14 @@ interface DateProps {
   initial: string
   min?: string
   max: string
-  /** An empty date is passed as undefined (the server default). */
-  required?: boolean
   hint?: string
   /** Closes the dialog itself on success; a throw keeps it open with the translated message. */
   onSubmit: (date: string | undefined) => Promise<void>
   onClose: () => void
 }
 
-/** One date field with `min` and `max`; the same dialog serves transitions and date corrections. */
-export function DateDialog({ title, label, initial, min, max, required, hint, onSubmit, onClose }: DateProps) {
+/** One date field with `min` and `max`; an empty date is passed as undefined (the server default). */
+export function DateDialog({ title, label, initial, min, max, hint, onSubmit, onClose }: DateProps) {
   const t = useT()
   const [value, setValue] = useState(initial)
   const [busy, setBusy] = useState(false)
@@ -50,7 +48,6 @@ export function DateDialog({ title, label, initial, min, max, required, hint, on
           <input
             type="date"
             autoFocus
-            required={required}
             min={min}
             max={max}
             value={value}
@@ -173,5 +170,62 @@ export function BlockedDialog({ node, successorIds, model, onRewire, onDeleted, 
         />
       )}
     </>
+  )
+}
+
+interface ReopenProps {
+  node: TreeItem
+  model: TreeModel
+  onDone: () => void
+  onClose: () => void
+}
+
+/**
+ * Reopen needs no confirmation (done and archived can be reached again): the request is sent when this opens, and the
+ * dialog shows only when the server refuses, e.g. a successor was started on another device.
+ */
+export function ReopenDialog({ node, model, onDone, onClose }: ReopenProps) {
+  const t = useT()
+  const transition = useTransitionNode()
+  const sent = useRef(false)
+  const [failure, setFailure] = useState<{ message: string; blocking: TreeItem[] } | null>(null)
+
+  useEffect(() => {
+    if (sent.current) return
+    sent.current = true
+    transition.mutateAsync({ id: node.id, to: 'active' }).then(onDone, (e: unknown) =>
+      setFailure({
+        message: t(errorKey(e)),
+        blocking:
+          e instanceof ApiError && e.key === 'reopen_blocked_by_successors'
+            ? (e.problem?.itemIds ?? []).flatMap((id) => model.itemById(id) ?? [])
+            : [],
+      }),
+    )
+    // sent once per opening
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  if (!failure) return null
+  return (
+    <Dialog title={t('tree.reopen.title', { title: node.title })} onClose={onClose}>
+      <p role="alert" className="text-danger">
+        {failure.message}
+      </p>
+      {failure.blocking.length > 0 && (
+        <ul className="mt-2 list-disc pl-5">
+          {failure.blocking.map((s) => (
+            <li key={s.id} className="break-words">
+              {s.title}
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="mt-4 flex justify-end">
+        <button type="button" className={buttonClass} onClick={onClose}>
+          {t('tree.blocked.close')}
+        </button>
+      </div>
+    </Dialog>
   )
 }

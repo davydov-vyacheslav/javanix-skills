@@ -6,15 +6,11 @@ Rework of navigation, panels and graph editing of the tree screen. Opened 2026-1
 
 - Going to an item on the map moves and zooms the camera to it and shows breadcrumbs. The map is not re-rooted.
 - The left panel lists the branches as a flat list (no nested groups: too crowded on large trees). It replaces the branch filter chips.
-- Connecting tasks: drag from a port of a node, as in draw.io.
+- Connecting tasks: drag from a port of a node, as in draw.io (replaced 2026-12-06: drag from the node itself, no port).
 - Reopen: `done` and `archived` go back to `active`, `started_on` is kept, `closed_on` is cleared.
-
-## On hold (owner will revisit; do not implement, do not spec)
-
-- Terminal task: dates and predecessors do not change.
-- Reopen of a terminal task when it has no started successors (the status rule above is decided, the surrounding rules are not).
-
-Both touch the domain rules in `CLAUDE.md` ("no reopening", "`done -> done` edges are allowed").
+- Terminal task (`done`, `archived`): its dates do not change (`terminal_node_frozen`); title, details and predecessors stay editable (owner correction: edges keep the old rules).
+- Edge removal (owner, 2026-12-06): an edge between tasks is removed without conditions, closed ends included. The node left without an incoming edge gets its entry edge from the parent group back (it becomes an entry node); only the entry edge itself, as the last incoming edge, stays (`last_incoming_edge`). Replaces "edges between closed tasks are history".
+- A terminal task with no started successors can be reopened (e.g. closed by accident); otherwise `reopen_blocked_by_successors`. Rules and scenarios: `specs/tree/spec.md`; `CLAUDE.md` updated accordingly (2026-12-05).
 
 ## Scope
 
